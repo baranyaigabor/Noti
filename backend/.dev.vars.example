@@ -1,0 +1,7 @@
+# Copy to backend/.dev.vars (gitignored) for local development. Never commit real values.
+# Missing APNs values do not break the webhook: it returns 200 and logs a warning without sending.
+APNS_KEY_P8="-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg...\n-----END PRIVATE KEY-----"
+APNS_KEY_ID="ABCDE12345"
+APNS_TEAM_ID="ABCDE12345"
+# Optional. Unset = use the request origin. For a phone on the LAN, set the dev machine address:
+# PUBLIC_BASE_URL="http://192.168.1.20:8787"

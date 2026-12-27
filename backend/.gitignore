@@ -1,0 +1,11 @@
+node_modules/
+.wrangler/
+coverage/
+.dev.vars
+.env
+.env.*
+!.env.example
+*.p8
+*.p12
+*.cer
+*.mobileprovision

@@ -1,0 +1,28 @@
+#:schema ./node_modules/wrangler/config-schema.json
+name = "noti-api"
+main = "src/index.ts"
+compatibility_date = "2026-12-17"
+
+# Off on purpose. Stored invocation logs and traces contain the request URL, and the
+# hook URL is itself the credential. Use `npx wrangler tail` for live debugging.
+[observability]
+enabled = false
+
+[[d1_databases]]
+binding = "DB"
+database_name = "noti"
+# PLACEHOLDER. Create the database once with `npx wrangler d1 create noti`,
+# then replace this value with the `database_id` it prints. Local development
+# (`wrangler dev`, `npm run migrate:local`) works with the placeholder.
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+# Workers Rate Limiting binding: 60 requests per 60 seconds per channel (hook_token).
+# namespace_id is an account-unique positive integer (not a secret). Change it if it collides.
+[[ratelimits]]
+name = "HOOK_RATE_LIMIT"
+namespace_id = "1001"
+
+[ratelimits.simple]
+limit = 60
+period = 60

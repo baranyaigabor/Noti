@@ -1,0 +1,24 @@
+{
+  "name": "noti-backend",
+  "version": "1.0.0",
+  "scripts": {
+    "dev": "wrangler dev",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "types": "wrangler types",
+    "migrate:local": "wrangler d1 migrations apply noti --local",
+    "migrate:remote": "wrangler d1 migrations apply noti --remote",
+    "deploy": "wrangler deploy"
+  },
+  "type": "module",
+  "private": true,
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.13.2",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12",
+    "wrangler": "^4.177.0"
+  },
+  "dependencies": {
+    "hono": "^5.0.6"
+  }
+}
