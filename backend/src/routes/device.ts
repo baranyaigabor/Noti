@@ -7,6 +7,7 @@ import { readJsonBody } from './json';
 export const deviceRoutes = new Hono<AppContext>();
 
 // PUT /v1/device: register or refresh the device and its APNs token (upsert, keeps global snooze).
+// An empty token means "not known yet" (launch before APNs answered), so it never replaces a stored one.
 deviceRoutes.put('/device', async (c) => {
   const parsed = await readJsonBody(c.req.raw);
   if (!parsed.ok) return c.json({ error: 'invalid_json' }, 400);
@@ -19,7 +20,7 @@ deviceRoutes.put('/device', async (c) => {
     `INSERT INTO devices (device_secret, platform, apns_token, apns_env, bundle_id, global_snooze_until, created_at, updated_at)
      VALUES (?, ?, ?, ?, ?, NULL, ?, ?)
      ON CONFLICT(device_secret) DO UPDATE SET
-       apns_token = excluded.apns_token,
+       apns_token = CASE WHEN excluded.apns_token = '' THEN devices.apns_token ELSE excluded.apns_token END,
        apns_env = excluded.apns_env,
        bundle_id = excluded.bundle_id,
        updated_at = excluded.updated_at`,

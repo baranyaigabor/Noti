@@ -94,6 +94,13 @@ describe('PUT /v1/device', () => {
     expect(await tokenOf(secret)).toBe('');
   });
 
+  it('an empty apns_token does not erase a stored token', async () => {
+    const secret = newSecret();
+    await registerDevice(secret);
+    expect((await registerDevice(secret, { apns_token: '' })).status).toBe(200);
+    expect(await tokenOf(secret)).toBe(TOKEN_HEX);
+  });
+
   it('upsert keeps global_snooze_until and updates the token', async () => {
     const secret = newSecret();
     await registerDevice(secret);
