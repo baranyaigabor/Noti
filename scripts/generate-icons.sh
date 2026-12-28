@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Renders every app icon from assets/noti-icon.svg, the single source of the logo (SPEC 2.4/A):
 #   iPhone   AppIcon 1024x1024, opaque RGB, corner #000000 (App Store rule). Full bleed.
-#   Watch    AppIcon 1024x1024, opaque RGB, corner #000000 (watch-marketing). Full bleed.
+#   Watch    AppIcon 1024x1024, opaque RGB, corner #000000. Full bleed. Single size for watchOS: a catalog with
+#            only watch-marketing compiles, but notifications and the home screen show an empty icon.
 #   Mac      AppIcon 16 to 1024 px (@1x and @2x), RGBA. The same logo on a rounded black tile inside the
 #            standard macOS icon grid (824 of 1024 px, 100 px margin), so it sits level with other Mac apps.
 #            Corners outside the tile are transparent, as macOS expects.
@@ -136,8 +137,8 @@ cat > "$WATCH_CATALOG/AppIcon.appiconset/Contents.json" <<'JSON'
   "images" : [
     {
       "filename" : "AppIcon-1024.png",
-      "idiom" : "watch-marketing",
-      "scale" : "1x",
+      "idiom" : "universal",
+      "platform" : "watchos",
       "size" : "1024x1024"
     }
   ],

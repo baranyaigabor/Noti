@@ -26,8 +26,7 @@ NOTI_UITEST_BUNDLE_ID = $(NOTI_BUNDLE_ID).uitests
 NOTI_MAC_UITEST_BUNDLE_ID = $(NOTI_MAC_BUNDLE_ID).uitests
 NOTI_WATCH_UITEST_BUNDLE_ID = $(NOTI_WATCH_BUNDLE_ID).uitests
 
-// Production backend (Cloudflare Worker, see README).
-// Developers point their own build elsewhere in apple/Config.local.xcconfig (gitignored).
+// Your Worker (README.md). This address is a placeholder: put the real one in apple/Config.local.xcconfig (git-ignored).
 NOTI_API_BASE_URL = https:$(SLASH)$(SLASH)noti-api.example.workers.dev
 
 // APNs environment per build configuration.
