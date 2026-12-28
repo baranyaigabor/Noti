@@ -521,7 +521,7 @@ Hosszú nyomásra kiválasztva a `UNUserNotificationCenterDelegate` a háttérbe
 
 ## 7. Phase 3: macOS & watchOS (LOCKED — Csak jóváhagyás után!)
 
-> **NE IMPLEMENTÁLD A FELHASZNÁLÓ JÓVÁHAGYÁSA ELŐTT.**
+> **Jóváhagyva 2026-12-28.** A felhasználóval egyeztetett eltérések (közös eszközcsoport, leválasztás, QR-kód helyett beírható kód) a `docs/CONTRACT-PHASE3.md` fájlban vannak, és felülírják ezt a fejezetet.
 
 ### 7.1. Login nélküli többeszközös szinkron (`backend/src/routes/sync.ts`)
 Hogy ugyanazok a webhookok egyszerre csipogjanak iPhone-on, Mac-en és Apple Watch-on is fiók nélkül:

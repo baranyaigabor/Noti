@@ -3,7 +3,7 @@
 `SPEC.md` is the product source of truth. This file fixes the boundaries between
 independently built modules. HTTP boundary: SPEC 4.3 and 4.5 are authoritative.
 Do not change a signature here on your own: report the need to the orchestrator.
-Adding extra API is fine. **Phase 3 (macOS, watchOS, sync.ts) is locked: create nothing for it.**
+Adding extra API is fine. Phase 3 (macOS, watchOS, device group) is approved and specified in `docs/CONTRACT-PHASE3.md`.
 
 ## Ownership (no writes outside your own paths, no git commits)
 
