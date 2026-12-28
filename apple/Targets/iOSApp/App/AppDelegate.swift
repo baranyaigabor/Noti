@@ -2,21 +2,24 @@ import UIKit
 import UserNotifications
 import NotiCore
 
-/// Owns the app model, so a background launch from a notification action works without a scene.
-/// Sets up fonts, the notification delegate and category before launch finishes, and forwards APNs
-/// token callbacks.
+/// Owns the platform services and the app model, so a background launch from a notification action or a
+/// silent push works without a scene. Sets up fonts, the notification delegate and category before launch
+/// finishes, and forwards remote token callbacks.
 @MainActor
 final class AppDelegate: NSObject, UIApplicationDelegate {
-    /// Created on first use. Background launches reach it before any window exists.
-    private(set) lazy var model: AppModel = Self.makeModel()
+    /// The iPhone's platform services. Created first: the model receives it.
+    private let platform = IOSPlatformServices()
 
-    private static func makeModel() -> AppModel {
+    /// Created on first use. Background launches reach it before any window exists.
+    private(set) lazy var model: AppModel = Self.makeModel(platform: platform)
+
+    private static func makeModel(platform: any PlatformServices) -> AppModel {
         #if DEBUG
         if AppModel.debugPreviewMode != nil {
             return AppModel.preview(empty: AppModel.debugPreviewMode == "empty")
         }
         #endif
-        return AppModel.live()
+        return AppModel.live(platform: platform)
     }
 
     func application(
@@ -46,6 +49,19 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         // No token. The device still registers with an empty token, so channels can be created.
     }
 
+    /// Silent push `noti_sync` (remote-notification background mode): another device changed the group.
+    /// The system completion is called exactly once, by `SyncJob`.
+    func application(
+        _ application: UIApplication,
+        didReceiveRemoteNotification userInfo: [AnyHashable: Any],
+        fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void
+    ) {
+        guard PushPayload.isSyncPush(userInfo) else {
+            completionHandler(.noData)
+            return
+        }
+        SyncJob(model: model, completion: completionHandler).run()
+    }
 }
 
 /// UserNotifications calls these on the main thread, but the SDK does not declare that isolation yet.
@@ -81,6 +97,41 @@ extension AppDelegate: @preconcurrency UNUserNotificationCenterDelegate {
             return
         }
         SnoozeJob(model: model, completion: completionHandler).run(hookToken: hookToken, preset: preset)
+    }
+}
+
+/// Runs one silent-push refresh inside a background task. It calls the system completion exactly once,
+/// whether the refresh finishes or iOS ends the background time first.
+@MainActor
+private final class SyncJob {
+    private let model: AppModel
+    private let application = UIApplication.shared
+    private var taskID = UIBackgroundTaskIdentifier.invalid
+    private var completion: ((UIBackgroundFetchResult) -> Void)?
+
+    init(model: AppModel, completion: @escaping (UIBackgroundFetchResult) -> Void) {
+        self.model = model
+        self.completion = completion
+    }
+
+    func run() {
+        taskID = application.beginBackgroundTask(withName: "noti.sync") { [weak self] in
+            self?.finish()
+        }
+        Task {
+            await model.handleSilentPush()
+            self.finish()
+        }
+    }
+
+    private func finish() {
+        guard let completion else { return }
+        self.completion = nil
+        completion(.newData)
+        if taskID != .invalid {
+            application.endBackgroundTask(taskID)
+            taskID = .invalid
+        }
     }
 }
 

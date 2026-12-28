@@ -1,11 +1,16 @@
-# XcodeGen project for Noti (iPhone only, Phase 2).
+# XcodeGen project for Noti (Phase 3: iPhone, Mac, Apple Watch).
 # Generate with: cd apple && xcodegen generate
 # Bundle IDs, team, App Group, API URL and versions live in Config.xcconfig, not here.
+#
+# Embedding: iPhone app -> NotificationService (iOS) + Watch app; Watch app -> NotificationService-watchOS;
+# Mac app -> NotificationService-macOS. Every extension compiles the same sources in Targets/NotificationService.
 name: Noti
 options:
   bundleIdPrefix: com.baranyaigabor
   deploymentTarget:
     iOS: "17.0"
+    macOS: "14.0"
+    watchOS: "10.0"
   developmentLanguage: en
   createIntermediateGroups: true
 
@@ -18,7 +23,6 @@ settings:
     SWIFT_VERSION: "6.0"
     SWIFT_STRICT_CONCURRENCY: complete
     GENERATE_INFOPLIST_FILE: NO
-    TARGETED_DEVICE_FAMILY: "1"
     SUPPORTS_MACCATALYST: NO
     SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
     ENABLE_USER_SCRIPT_SANDBOXING: YES
@@ -28,16 +32,21 @@ packages:
     path: Packages/NotiCore
 
 targets:
+  # MARK: iPhone
+
   Noti-iOS:
     type: application
     platform: iOS
     sources:
+      - path: Targets/Shared
       - path: Targets/iOSApp
         excludes:
           - Info.plist
           - "*.entitlements"
     dependencies:
       - target: NotificationService
+        embed: true
+      - target: Noti-watchOS
         embed: true
       - package: NotiCore
         product: NotiCore
@@ -81,10 +90,132 @@ targets:
     settings:
       base:
         PRODUCT_NAME: NotiUITests
-        PRODUCT_BUNDLE_IDENTIFIER: $(NOTI_BUNDLE_ID).uitests
+        PRODUCT_BUNDLE_IDENTIFIER: $(NOTI_UITEST_BUNDLE_ID)
         TEST_TARGET_NAME: Noti-iOS
         GENERATE_INFOPLIST_FILE: YES
         TARGETED_DEVICE_FAMILY: "1"
+
+  # MARK: Mac (menu bar app)
+
+  Noti-macOS:
+    type: application
+    platform: macOS
+    sources:
+      - path: Targets/Shared
+      - path: Targets/MacApp
+        excludes:
+          - Info.plist
+          - "*.entitlements"
+    dependencies:
+      - target: NotificationService-macOS
+        embed: true
+      - package: NotiCore
+        product: NotiCore
+    settings:
+      base:
+        PRODUCT_NAME: Noti
+        PRODUCT_BUNDLE_IDENTIFIER: $(NOTI_MAC_BUNDLE_ID)
+        INFOPLIST_FILE: Targets/MacApp/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Targets/MacApp/Noti-macOS.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ENABLE_HARDENED_RUNTIME: YES
+        ENABLE_PREVIEWS: YES
+
+  NotificationService-macOS:
+    type: app-extension
+    platform: macOS
+    sources:
+      - path: Targets/NotificationService
+        excludes:
+          - Info.plist
+          - "*.entitlements"
+    dependencies:
+      - package: NotiCore
+        product: NotiCore
+    settings:
+      base:
+        PRODUCT_NAME: NotificationService-macOS
+        PRODUCT_BUNDLE_IDENTIFIER: $(NOTI_MAC_EXTENSION_BUNDLE_ID)
+        INFOPLIST_FILE: Targets/NotificationService/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Targets/NotificationService/NotificationService-macOS.entitlements
+        ENABLE_HARDENED_RUNTIME: YES
+        SKIP_INSTALL: YES
+
+  NotiMacUITests:
+    type: bundle.ui-testing
+    platform: macOS
+    sources:
+      - path: Targets/NotiMacUITests
+    dependencies:
+      - target: Noti-macOS
+    settings:
+      base:
+        PRODUCT_NAME: NotiMacUITests
+        PRODUCT_BUNDLE_IDENTIFIER: $(NOTI_MAC_UITEST_BUNDLE_ID)
+        TEST_TARGET_NAME: Noti-macOS
+        GENERATE_INFOPLIST_FILE: YES
+
+  # MARK: Apple Watch
+
+  Noti-watchOS:
+    # A SwiftUI watch app is a plain watchOS application. application.watchapp2 is the WatchKit layout that needs its own extension.
+    type: application
+    platform: watchOS
+    sources:
+      - path: Targets/Shared
+      - path: Targets/WatchApp
+        excludes:
+          - Info.plist
+          - "*.entitlements"
+    dependencies:
+      - target: NotificationService-watchOS
+        embed: true
+      - package: NotiCore
+        product: NotiCore
+    settings:
+      base:
+        PRODUCT_NAME: Noti
+        PRODUCT_BUNDLE_IDENTIFIER: $(NOTI_WATCH_BUNDLE_ID)
+        INFOPLIST_FILE: Targets/WatchApp/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Targets/WatchApp/Noti-watchOS.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ENABLE_PREVIEWS: YES
+        TARGETED_DEVICE_FAMILY: "4"
+
+  NotificationService-watchOS:
+    type: app-extension
+    platform: watchOS
+    sources:
+      - path: Targets/NotificationService
+        excludes:
+          - Info.plist
+          - "*.entitlements"
+    dependencies:
+      - package: NotiCore
+        product: NotiCore
+    settings:
+      base:
+        PRODUCT_NAME: NotificationService-watchOS
+        PRODUCT_BUNDLE_IDENTIFIER: $(NOTI_WATCH_EXTENSION_BUNDLE_ID)
+        INFOPLIST_FILE: Targets/NotificationService/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Targets/NotificationService/NotificationService-watchOS.entitlements
+        SKIP_INSTALL: YES
+        TARGETED_DEVICE_FAMILY: "4"
+
+  NotiWatchUITests:
+    type: bundle.ui-testing
+    platform: watchOS
+    sources:
+      - path: Targets/NotiWatchUITests
+    dependencies:
+      - target: Noti-watchOS
+    settings:
+      base:
+        PRODUCT_NAME: NotiWatchUITests
+        PRODUCT_BUNDLE_IDENTIFIER: $(NOTI_WATCH_UITEST_BUNDLE_ID)
+        TEST_TARGET_NAME: Noti-watchOS
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "4"
 
 schemes:
   Noti-iOS:
@@ -92,9 +223,35 @@ schemes:
       targets:
         Noti-iOS: all
         NotificationService: all
+        Noti-watchOS: all
+        NotificationService-watchOS: all
     run:
       config: Debug
     test:
       config: Debug
       targets:
         - NotiUITests
+
+  Noti-macOS:
+    build:
+      targets:
+        Noti-macOS: all
+        NotificationService-macOS: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - NotiMacUITests
+
+  Noti-watchOS:
+    build:
+      targets:
+        Noti-watchOS: all
+        NotificationService-watchOS: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - NotiWatchUITests

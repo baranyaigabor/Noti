@@ -12,6 +12,15 @@ NOTI_BUNDLE_ID = com.baranyaigabor.noti
 NOTI_EXTENSION_BUNDLE_ID = $(NOTI_BUNDLE_ID).NotificationService
 NOTI_APP_GROUP = group.com.baranyaigabor.noti.shared
 
+// Phase 3 targets (docs/CONTRACT-PHASE3.md). Every bundle id of the project lives here.
+NOTI_MAC_BUNDLE_ID = $(NOTI_BUNDLE_ID).mac
+NOTI_MAC_EXTENSION_BUNDLE_ID = $(NOTI_MAC_BUNDLE_ID).NotificationService
+NOTI_WATCH_BUNDLE_ID = $(NOTI_BUNDLE_ID).watchkitapp
+NOTI_WATCH_EXTENSION_BUNDLE_ID = $(NOTI_WATCH_BUNDLE_ID).NotificationService
+NOTI_UITEST_BUNDLE_ID = $(NOTI_BUNDLE_ID).uitests
+NOTI_MAC_UITEST_BUNDLE_ID = $(NOTI_MAC_BUNDLE_ID).uitests
+NOTI_WATCH_UITEST_BUNDLE_ID = $(NOTI_WATCH_BUNDLE_ID).uitests
+
 // Production backend (Cloudflare Worker, see README).
 // Developers point their own build elsewhere in apple/Config.local.xcconfig (gitignored).
 NOTI_API_BASE_URL = https:$(SLASH)$(SLASH)noti-api.example.workers.dev

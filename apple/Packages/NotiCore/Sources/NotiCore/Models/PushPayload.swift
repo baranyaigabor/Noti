@@ -26,6 +26,15 @@ public enum PushPayload {
         )
     }
 
+    /// True for the silent push that asks the app to refresh from the server (`"noti_sync": 1`, docs/CONTRACT-PHASE3.md).
+    public static func isSyncPush(_ userInfo: [AnyHashable: Any]) -> Bool {
+        switch userInfo["noti_sync"] {
+        case let number as NSNumber: return number.intValue == 1 && CFGetTypeID(number) != CFBooleanGetTypeID()
+        case let number as Int: return number == 1
+        default: return false
+        }
+    }
+
     private static func nonEmptyString(_ value: Any?) -> String? {
         guard let string = value as? String, !string.isEmpty else { return nil }
         return string

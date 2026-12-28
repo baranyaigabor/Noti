@@ -41,6 +41,10 @@
 	<string>$(NOTI_APNS_ENVIRONMENT)</string>
 	<key>NotiAppGroup</key>
 	<string>$(NOTI_APP_GROUP)</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+	</array>
 	<key>UILaunchScreen</key>
 	<dict>
 		<key>UIColorName</key>

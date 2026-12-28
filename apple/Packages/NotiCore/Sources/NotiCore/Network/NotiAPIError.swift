@@ -9,6 +9,14 @@ public enum NotiAPIError: Error, Equatable, Sendable {
     case http(Int)
     case offline
     case invalidResponse
+    /// `409 device_not_registered`: the device has no record on the server yet. Register, then retry.
+    case deviceNotRegistered
+    /// `404 invalid_or_expired_code`. Wrong, expired and used codes look the same on purpose.
+    case invalidCode
+    /// `400 own_code`: the device tried to claim its own pair code.
+    case ownCode
+    /// `409 group_full`: the device group already has the maximum number of devices.
+    case groupFull
 }
 
 extension NotiAPIError {
@@ -26,6 +34,10 @@ extension NotiAPIError {
         case .http(let code): return L10n.format("error.http", code)
         case .offline: return L10n.string("error.offline")
         case .invalidResponse: return L10n.string("error.invalidResponse")
+        case .deviceNotRegistered: return L10n.string("error.deviceNotRegistered")
+        case .invalidCode: return L10n.string("error.invalidCode")
+        case .ownCode: return L10n.string("error.ownCode")
+        case .groupFull: return L10n.string("error.groupFull")
         }
     }
 }

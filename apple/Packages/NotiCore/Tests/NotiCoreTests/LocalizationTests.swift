@@ -19,6 +19,8 @@ struct LocalizationTests {
         "remaining.minutes", "remaining.hoursMinutes",
         "error.unauthorized", "error.notFound", "error.gone", "error.rateLimited",
         "error.rateLimitedNoRetry", "error.http", "error.offline", "error.invalidResponse",
+        "error.deviceNotRegistered", "error.invalidCode", "error.ownCode", "error.groupFull",
+        "platform.ios", "platform.macos", "platform.watchos", "platform.other",
     ]
 
     private func catalog() throws -> [String: Any] {
@@ -72,6 +74,7 @@ struct LocalizationTests {
         let errors: [NotiAPIError] = [
             .unauthorized, .notFound, .gone, .rateLimited(retryAfter: nil), .rateLimited(retryAfter: 12),
             .http(500), .offline, .invalidResponse,
+            .deviceNotRegistered, .invalidCode, .ownCode, .groupFull,
         ]
         for error in errors {
             let message = error.localizedMessage

@@ -77,6 +77,41 @@ public struct NotiAPIClient: Sendable {
         _ = try await perform("DELETE", url: url("v1/channels/\(hookToken)"), body: nil)
     }
 
+    // MARK: - Device group (docs/CONTRACT-PHASE3.md)
+
+    /// `POST /v1/sync/pair-code`. The code is valid for 5 minutes and works once.
+    public func requestPairCode() async throws -> PairCode {
+        let data = try await perform("POST", url: url("v1/sync/pair-code"), body: nil)
+        let reply = try Self.decode(PairCodeReply.self, from: data)
+        let shown = PairCode.normalized(reply.code).map(PairCode.formatted) ?? reply.code
+        return PairCode(code: shown, expiresAt: Self.date(fromUnix: reply.expiresAt))
+    }
+
+    /// `POST /v1/sync/claim`. Joins this device to the group of the code and returns the group's channels.
+    /// Malformed input never reaches the server. A 404 always means wrong, expired or used, so it is `invalidCode`.
+    public func claimPairCode(_ code: String) async throws -> [RemoteChannel] {
+        guard let canonical = PairCode.normalized(code) else { throw NotiAPIError.invalidCode }
+        let body = try Self.encode(ClaimBody(code: canonical))
+        do {
+            let data = try await perform("POST", url: url("v1/sync/claim"), body: body)
+            return try Self.decode(ChannelListReply.self, from: data).channels
+        } catch NotiAPIError.notFound {
+            throw NotiAPIError.invalidCode
+        }
+    }
+
+    /// `GET /v1/sync/devices`. Lists the whole group, or only this device when it is not grouped.
+    public func listDevices() async throws -> [LinkedDevice] {
+        let data = try await perform("GET", url: url("v1/sync/devices"), body: nil)
+        return try Self.decode(DeviceListReply.self, from: data).devices.map(\.linkedDevice)
+    }
+
+    /// `DELETE /v1/sync/devices/:id`. Any device of the group can unlink any other.
+    public func unlinkDevice(id: String) async throws {
+        let escaped = id.addingPercentEncoding(withAllowedCharacters: Self.pathComponentCharacters) ?? id
+        _ = try await perform("DELETE", url: url("v1/sync/devices/\(escaped)"), body: nil)
+    }
+
     /// `POST` the test payload to a channel's public webhook URL. No device secret is sent.
     public func sendTest(to webhookURL: URL) async throws {
         _ = try await perform("POST", url: webhookURL, body: Self.testBody, authenticated: false)
@@ -113,10 +148,23 @@ public struct NotiAPIClient: Sendable {
         guard let http = response as? HTTPURLResponse else {
             throw NotiAPIError.invalidResponse
         }
-        if let error = Self.error(for: http) {
+        if let error = Self.error(for: http, body: data) {
             throw error
         }
         return data
+    }
+
+    /// Path characters for ids from the server. Anything else is percent-encoded, so an id cannot change the path.
+    private static let pathComponentCharacters = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_"))
+
+    /// Status mapping plus the sync codes in the JSON `error` field (SPEC 4.3 error bodies).
+    static func error(for response: HTTPURLResponse, body: Data) -> NotiAPIError? {
+        let code = (try? JSONDecoder().decode(ErrorReply.self, from: body))?.error
+        if response.statusCode == 409, code == "device_not_registered" { return .deviceNotRegistered }
+        if response.statusCode == 409, code == "group_full" { return .groupFull }
+        if response.statusCode == 400, code == "own_code" { return .ownCode }
+        if response.statusCode == 404, code == "invalid_or_expired_code" { return .invalidCode }
+        return error(for: response)
     }
 
     static func error(for response: HTTPURLResponse) -> NotiAPIError? {
@@ -223,6 +271,51 @@ public struct NotiAPIClient: Sendable {
         enum CodingKeys: String, CodingKey {
             case ok
             case snoozedUntil = "snoozed_until"
+        }
+    }
+
+    private struct ErrorReply: Decodable {
+        let error: String?
+    }
+
+    private struct ClaimBody: Encodable {
+        let code: String
+    }
+
+    private struct PairCodeReply: Decodable {
+        let code: String
+        let expiresAt: Int
+
+        enum CodingKeys: String, CodingKey {
+            case code
+            case expiresAt = "expires_at"
+        }
+    }
+
+    private struct DeviceListReply: Decodable {
+        let devices: [WireDevice]
+    }
+
+    private struct WireDevice: Decodable {
+        let id: String
+        let platform: String
+        let isCurrent: Bool
+        let linkedAt: Int
+
+        enum CodingKeys: String, CodingKey {
+            case id
+            case platform
+            case isCurrent = "is_current"
+            case linkedAt = "linked_at"
+        }
+
+        var linkedDevice: LinkedDevice {
+            LinkedDevice(
+                id: id,
+                platform: platform,
+                isCurrent: isCurrent,
+                linkedAt: Date(timeIntervalSince1970: TimeInterval(linkedAt))
+            )
         }
     }
 

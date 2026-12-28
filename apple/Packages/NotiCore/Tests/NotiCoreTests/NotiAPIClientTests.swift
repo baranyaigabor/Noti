@@ -307,4 +307,99 @@ struct NotiAPIClientTests {
             try await api.listChannels()
         }
     }
+
+    // MARK: Device group (docs/CONTRACT-PHASE3.md)
+
+    @Test func requestPairCodePostsWithoutBodyAndReadsCode() async throws {
+        let (api, recorder) = recordingClient(json: #"{"code":"K7PX-4M2Q","expires_at":1766950300}"#)
+        let pair = try await api.requestPairCode()
+
+        let sent = try sentRequest(recorder)
+        #expect(sent.method == "POST")
+        #expect(sent.path == "/v1/sync/pair-code")
+        #expect(sent.secret == Self.secret)
+        #expect(sent.body == nil)
+        #expect(pair == PairCode(code: "K7PX-4M2Q", expiresAt: Date(timeIntervalSince1970: 1_766_950_300)))
+    }
+
+    @Test func claimPairCodeSendsNormalizedCodeAndReadsChannels() async throws {
+        let json = #"{"channels":[{"hook_token":"wh_abc123","webhook_url":"https://api.example.test/h/wh_abc123","name":"Prod","snoozed_until":null,"created_at":1766900000}]}"#
+        let (api, recorder) = recordingClient(json: json)
+        let channels = try await api.claimPairCode("k7px-4m2q")
+
+        let sent = try sentRequest(recorder)
+        #expect(sent.method == "POST")
+        #expect(sent.path == "/v1/sync/claim")
+        #expect(sent.secret == Self.secret)
+        #expect(sent.body == #"{"code":"K7PX4M2Q"}"#)
+        #expect(channels.map(\.hookToken) == [Self.token])
+    }
+
+    @Test func claimPairCodeRejectsMalformedCodeWithoutCallingServer() async throws {
+        let (api, recorder) = recordingClient(json: "{}")
+        await #expect(throws: NotiAPIError.invalidCode) {
+            try await api.claimPairCode("K7")
+        }
+        #expect(recorder.withLock { $0 } == nil)
+    }
+
+    @Test func claimWithoutCodeInTheBodyIsInvalidCode() async throws {
+        let (api, _) = recordingClient(status: 404, json: "{}")
+        await #expect(throws: NotiAPIError.invalidCode) {
+            try await api.claimPairCode("K7PX-4M2Q")
+        }
+    }
+
+    @Test func listDevicesReadsLinkedDevices() async throws {
+        let json = #"{"devices":[{"id":"dev_1","platform":"ios","is_current":true,"linked_at":1766900000},{"id":"dev_2","platform":"macos","is_current":false,"linked_at":1766900500}]}"#
+        let (api, recorder) = recordingClient(json: json)
+        let devices = try await api.listDevices()
+
+        let sent = try sentRequest(recorder)
+        #expect(sent.method == "GET")
+        #expect(sent.path == "/v1/sync/devices")
+        #expect(sent.secret == Self.secret)
+        #expect(devices == [
+            LinkedDevice(id: "dev_1", platform: "ios", isCurrent: true, linkedAt: Date(timeIntervalSince1970: 1_766_900_000)),
+            LinkedDevice(id: "dev_2", platform: "macos", isCurrent: false, linkedAt: Date(timeIntervalSince1970: 1_766_900_500)),
+        ])
+    }
+
+    @Test func unlinkDeviceDeletesItsPath() async throws {
+        let (api, recorder) = recordingClient(json: #"{"removed":true}"#)
+        try await api.unlinkDevice(id: "dev_2")
+
+        let sent = try sentRequest(recorder)
+        #expect(sent.method == "DELETE")
+        #expect(sent.path == "/v1/sync/devices/dev_2")
+        #expect(sent.secret == Self.secret)
+        #expect(sent.body == nil)
+    }
+
+    @Test func syncErrorCodesMapToTypedErrors() async throws {
+        let cases: [(status: Int, body: String, expected: NotiAPIError)] = [
+            (409, #"{"error":"device_not_registered"}"#, .deviceNotRegistered),
+            (409, #"{"error":"group_full"}"#, .groupFull),
+            (400, #"{"error":"own_code"}"#, .ownCode),
+            (404, #"{"error":"invalid_or_expired_code"}"#, .invalidCode),
+            (409, #"{"error":"conflict"}"#, .http(409)),
+            (404, #"{"error":"not_found"}"#, .notFound),
+        ]
+        for testCase in cases {
+            let (api, _) = recordingClient(status: testCase.status, json: testCase.body)
+            await #expect(throws: testCase.expected) {
+                try await api.requestPairCode()
+            }
+        }
+    }
+
+    @Test func deviceNotRegisteredIsMappedOnEveryEndpoint() async throws {
+        let (api, _) = recordingClient(status: 409, json: #"{"error":"device_not_registered"}"#)
+        await #expect(throws: NotiAPIError.deviceNotRegistered) {
+            try await api.createChannel(name: "x")
+        }
+        await #expect(throws: NotiAPIError.deviceNotRegistered) {
+            try await api.claimPairCode("K7PX4M2Q")
+        }
+    }
 }

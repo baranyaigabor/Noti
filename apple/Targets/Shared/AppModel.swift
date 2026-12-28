@@ -1,21 +1,21 @@
 import Foundation
 import Observation
-import UIKit
 import UserNotifications
 import NotiCore
 
-/// App state for the iPhone app: local store, server sync and the notification flows.
+/// App state shared by the iPhone, Mac and Watch apps: local store, server sync, device group and the notification flows.
 ///
 /// Rules this type keeps:
 /// - Local data is shown first. A failed or offline server call never removes local channels.
-/// - Channel membership changes (create, delete, sync) are ordered with `busyMutations` and
+/// - Channel membership changes (create, delete, sync, claim, unlink) are ordered with `busyMutations` and
 ///   `mutationSequence`. A server list is applied only when no mutation was running while it was
 ///   requested, so an old list cannot undo a create or delete the server already accepted.
 /// - Snoozes are optimistic in the UI and roll back on failure. The notification action path writes
 ///   the store only after the server accepted the change, and it never reads UI state.
 /// - `store` is nil when configuration or the App Group store is unavailable. `errorMessage` says so.
 /// - `isPreview` models (DEBUG only) use the real store in a temporary file, but never touch the
-///   network, the notification center or the permission prompt.
+///   network, the notification center, the permission prompt or the platform services.
+/// - Platform calls (remote notification registration, browser, Settings, group change) go through `PlatformServices`.
 @MainActor
 @Observable
 final class AppModel {
@@ -27,6 +27,8 @@ final class AppModel {
     private(set) var isSyncing = false
     private(set) var notificationsDenied = false
     private(set) var revision = 0
+    /// Every device of the device group, this one included. Empty until loaded.
+    private(set) var linkedDevices: [LinkedDevice] = []
     var filter: SummaryFilter = .all
     var path: [String] = []
     /// Localised message for the UI to show. The UI sets it back to nil once shown.
@@ -37,6 +39,20 @@ final class AppModel {
         SummaryAggregator.channels(channels, events: recentEvents, matching: filter, now: Date())
     }
 
+    /// More than one device in the device group.
+    var isLinked: Bool {
+        linkedDevices.count > 1
+    }
+
+    /// The highest level of an unread event in the last 24 h (red before yellow). Nil when there is none.
+    /// Green never counts. Opening a channel marks its events as read and updates this at once.
+    var highestUnreadLevel: AlertLevel? {
+        let unread = Set(recentEvents.filter { !$0.isRead }.map(\.level))
+        if unread.contains(.red) { return .red }
+        if unread.contains(.yellow) { return .yellow }
+        return nil
+    }
+
     /// Events of the last 24 hours whose channel still exists. The counters and the filter use these.
     private var recentEvents: [LocalEvent] = []
 
@@ -45,11 +61,12 @@ final class AppModel {
     @ObservationIgnored private let store: AppGroupStore?
     @ObservationIgnored private let client: NotiAPIClient?
     @ObservationIgnored private let config: NotiConfig?
+    @ObservationIgnored private let platform: any PlatformServices
     @ObservationIgnored private let isPreview: Bool
 
     // MARK: Coordination state (not observed)
 
-    /// Hex APNs token, or empty until iOS hands one out (simulator, or permission not granted).
+    /// Hex APNs token, or empty until the system hands one out (simulator, or permission not granted).
     @ObservationIgnored private var apnsToken = ""
     /// The token that the last successful `PUT /v1/device` sent.
     @ObservationIgnored private var registeredToken: String?
@@ -72,6 +89,8 @@ final class AppModel {
     private static let eventLimit = 100
     private static let maxSyncAttempts = 3
     private static let globalSnoozeKey = "global"
+    /// Lifetime of a pair code (docs/CONTRACT-PHASE3.md). Used only for previews.
+    private static let pairCodeLifetime: TimeInterval = 5 * 60
 
     private static let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
@@ -86,26 +105,34 @@ final class AppModel {
         store: AppGroupStore?,
         client: NotiAPIClient?,
         config: NotiConfig?,
+        platform: any PlatformServices = NoopPlatformServices(),
         isPreview: Bool = false,
         errorMessage: String? = nil
     ) {
         self.store = store
         self.client = client
         self.config = config
+        self.platform = platform
         self.isPreview = isPreview
         self.errorMessage = errorMessage
     }
 
     /// The model for a real launch. A missing configuration or store gives a model with `errorMessage` set.
-    static func live() -> AppModel {
+    static func live(platform: any PlatformServices) -> AppModel {
         do {
             let config = try resolvedConfig()
             let store = try AppGroupStore.open(appGroup: config.appGroup)
             let secret = try KeychainStore(service: config.bundleID, accessGroup: nil).deviceSecret()
             let client = NotiAPIClient(baseURL: config.apiBaseURL, deviceSecret: secret, session: session)
-            return AppModel(store: store, client: client, config: config)
+            return AppModel(store: store, client: client, config: config, platform: platform)
         } catch {
-            return AppModel(store: nil, client: nil, config: nil, errorMessage: appError(for: error).errorDescription)
+            return AppModel(
+                store: nil,
+                client: nil,
+                config: nil,
+                platform: platform,
+                errorMessage: appError(for: error).errorDescription
+            )
         }
     }
 
@@ -134,21 +161,29 @@ final class AppModel {
 
     // MARK: Launch
 
-    /// Launch work for a real app: asks for permission, asks iOS for a remote token, then refreshes
+    /// Launch work for a real app: asks for permission, asks the system for a remote token, then refreshes
     /// (which registers the device). Registration happens even when permission is denied, with an empty
     /// token if none is available.
     func start() async {
         guard !isPreview, store != nil else { return }
         _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
-        UIApplication.shared.registerForRemoteNotifications()
+        platform.registerForRemoteNotifications()
         await refresh()
     }
 
-    /// Called when iOS returns a new APNs token. Registers it with the server.
+    /// Called when the system returns a new remote token. Registers it with the server.
     func apnsTokenReceived(_ hexToken: String) async {
         guard !isPreview else { return }
         apnsToken = hexToken
         await ensureRegistered()
+    }
+
+    /// Silent push `noti_sync`: another device of the group changed something. Refreshes from the server.
+    /// A lost push only delays the update, because the app also refreshes when it becomes active.
+    func handleSilentPush() async {
+        // A refresh that is already running may have read the server before this change. Let it finish, then read again.
+        await refreshTask?.value
+        await refresh()
     }
 
     // MARK: Refresh
@@ -170,8 +205,8 @@ final class AppModel {
     private func performRefresh() async {
         guard let store else { return }
         if !isPreview {
-            // iOS may have failed to hand out a token earlier, for example while offline. Ask again.
-            if apnsToken.isEmpty { UIApplication.shared.registerForRemoteNotifications() }
+            // The system may have failed to hand out a token earlier, for example while offline. Ask again.
+            if apnsToken.isEmpty { platform.registerForRemoteNotifications() }
             notificationsDenied = await NotificationCenterBridge.authorizationDenied()
             await importDelivered(into: store)
         }
@@ -186,6 +221,8 @@ final class AppModel {
         await syncWithServer(store)
         await purgeOrphanEvents(store)
         await reload()
+        await loadLinkedDevices()
+        platform.groupDidChange()
     }
 
     /// Adds events from notifications that the extension did not store (idempotent by event id).
@@ -238,7 +275,7 @@ final class AppModel {
                 report(error, quietOffline: true)
                 return
             }
-            // A list requested while a create, delete or snooze was running may miss or restore that change.
+            // A list requested while a create, delete, snooze, claim or unlink was running may miss or restore that change.
             // Drop it and ask again. The check and the store call below run in one main-actor step.
             guard busyAtStart == 0, busyMutations == 0, sequenceAtStart == mutationSequence else { continue }
             do {
@@ -314,10 +351,30 @@ final class AppModel {
         }
     }
 
+    /// Runs a server call that needs a registered device. Waits for registration first. If the server
+    /// answers 409 (`device_not_registered`), registers again and retries once. Throws `AppModelError`.
+    private func registeredCall<T>(_ operation: () async throws -> T) async throws -> T {
+        do {
+            await ensureRegistered()
+            do {
+                return try await operation()
+            } catch let error as NotiAPIError where error == .deviceNotRegistered || error == .http(409) {
+                isDeviceRegistered = false
+                await ensureRegistered()
+                return try await operation()
+            }
+        } catch let error as AppModelError {
+            throw error
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            throw Self.appError(for: error)
+        }
+    }
+
     // MARK: Channels
 
     /// Creates a channel. Throws `AppModelError`, so the sheet can show the message inline.
-    /// Waits for device registration first. If the server still answers 409, registers again and retries once.
     func createChannel(name: String) async throws -> LocalChannel {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, trimmed.count <= 64 else { throw AppModelError.invalidName }
@@ -330,7 +387,8 @@ final class AppModel {
             if isPreview {
                 remote = try Self.previewRemote(name: trimmed)
             } else {
-                remote = try await createOnServer(name: trimmed)
+                guard let client else { throw AppModelError.notConfigured }
+                remote = try await registeredCall { try await client.createChannel(name: trimmed) }
             }
             try await store.upsert(remote)
         } catch is CancellationError {
@@ -339,6 +397,7 @@ final class AppModel {
             throw Self.appError(for: error)
         }
         await reload()
+        platform.groupDidChange()
         return LocalChannel(
             hookToken: remote.hookToken,
             name: remote.name,
@@ -346,19 +405,6 @@ final class AppModel {
             snoozedUntil: remote.snoozedUntil,
             createdAt: remote.createdAt
         )
-    }
-
-    private func createOnServer(name: String) async throws -> RemoteChannel {
-        guard let client else { throw AppModelError.notConfigured }
-        await ensureRegistered()
-        do {
-            return try await client.createChannel(name: name)
-        } catch let error as NotiAPIError where error == .http(409) {
-            // The server has no device record for this install yet (SPEC 4.3). Register again and retry once.
-            isDeviceRegistered = false
-            await ensureRegistered()
-            return try await client.createChannel(name: name)
-        }
     }
 
     /// Deletes a channel on the server, then locally, with its events and its delivered notifications.
@@ -389,6 +435,7 @@ final class AppModel {
         await NotificationCenterBridge.removeDelivered(hookToken: hookToken)
         path.removeAll { $0 == hookToken }
         await reload()
+        platform.groupDidChange()
         return true
     }
 
@@ -416,6 +463,7 @@ final class AppModel {
             let confirmed = try await client.setSnooze(until: until, hookToken: hookToken)
             guard isLatestSnooze(sequence, key: hookToken) else { return }
             try await store.setSnooze(confirmed, for: hookToken)
+            platform.groupDidChange()
         } catch {
             guard isLatestSnooze(sequence, key: hookToken) else { return }
             try? await store.setSnooze(before.snoozedUntil, for: hookToken)
@@ -434,6 +482,7 @@ final class AppModel {
         do {
             let confirmed = try await client.setSnooze(until: until, hookToken: hookToken)
             try await store.setSnooze(confirmed, for: hookToken)
+            platform.groupDidChange()
         } catch {
             report(error)
         }
@@ -442,7 +491,7 @@ final class AppModel {
 
     // MARK: Global snooze
 
-    /// Sets or clears the global snooze. Optimistic, rolls back on failure.
+    /// Sets or clears the global snooze. Optimistic, rolls back on failure. It stays per device.
     func setGlobalSnooze(_ preset: SnoozePreset) async {
         guard let store else {
             errorMessage = AppModelError.notConfigured.errorDescription
@@ -472,6 +521,103 @@ final class AppModel {
         }
     }
 
+    // MARK: Device group
+
+    /// Reads the devices of the group from the server. Keeps the last list when the server cannot be reached.
+    func loadLinkedDevices() async {
+        guard !isPreview, let client else { return }
+        do {
+            linkedDevices = try await client.listDevices()
+        } catch {
+            report(error, quietOffline: true)
+        }
+    }
+
+    /// Asks the server for a code another device can claim. Registers this device first if needed.
+    func requestPairCode() async throws -> PairCode {
+        if isPreview {
+            return PairCode(code: "K7PX-4M2Q", expiresAt: Date().addingTimeInterval(Self.pairCodeLifetime))
+        }
+        guard let client else { throw AppModelError.notConfigured }
+        return try await registeredCall { try await client.requestPairCode() }
+    }
+
+    /// Joins this device to the group of a code shown on another device, then refreshes. Throws `AppModelError`.
+    /// Input that cannot be a code is rejected without a server call.
+    func claimPairCode(_ code: String) async throws {
+        guard PairCode.normalized(code) != nil else { throw AppModelError.api(.invalidCode) }
+        if isPreview { return }
+        guard let client else { throw AppModelError.notConfigured }
+
+        beginMutation()
+        do {
+            _ = try await registeredCall { try await client.claimPairCode(code) }
+        } catch {
+            endMutation()
+            throw error
+        }
+        endMutation()
+        // The mutation has ended, so the refresh may apply the new list. Wait for a run that started before the claim.
+        await refreshTask?.value
+        await refresh()
+        platform.groupDidChange()
+    }
+
+    /// Unlinks a device of the group. Any device may unlink any other, and the device stops receiving alerts at once.
+    /// Unlinking this device clears its local channels and events. Global snooze stays on this device.
+    /// Returns false and sets `errorMessage` when the server refuses.
+    func unlinkDevice(_ id: String) async -> Bool {
+        let isCurrent = linkedDevices.first { $0.id == id }?.isCurrent ?? false
+        if isPreview {
+            linkedDevices.removeAll { $0.id == id }
+            if isCurrent, let store {
+                await clearLocalGroupData(store)
+            }
+            return true
+        }
+        guard let client, let store else {
+            errorMessage = AppModelError.notConfigured.errorDescription
+            return false
+        }
+
+        beginMutation()
+        do {
+            try await client.unlinkDevice(id: id)
+        } catch {
+            endMutation()
+            report(error)
+            return false
+        }
+        if isCurrent {
+            await clearLocalGroupData(store)
+        }
+        endMutation()
+
+        await loadLinkedDevices()
+        if !isCurrent {
+            // Another device's channels may have been removed with the link. Ask the server again.
+            await refreshTask?.value
+            await refresh()
+        }
+        platform.groupDidChange()
+        return true
+    }
+
+    /// Drops every local channel and event, and their delivered notifications. Used when this device leaves the group.
+    private func clearLocalGroupData(_ store: AppGroupStore) async {
+        for channel in channels {
+            await NotificationCenterBridge.removeDelivered(hookToken: channel.hookToken)
+        }
+        do {
+            try await store.sync(remote: [])
+            try await store.purgeOrphanEvents()
+        } catch {
+            report(error)
+        }
+        path = []
+        await reload()
+    }
+
     // MARK: Events and tests
 
     func toggleFilter(_ selected: SummaryFilter) {
@@ -485,6 +631,13 @@ final class AppModel {
         do {
             let events = try await store.events(for: hookToken, limit: Self.eventLimit)
             try await store.markRead(hookToken: hookToken)
+            // Update the unread state in memory. A reload would bump `revision`, which the detail view reloads on.
+            recentEvents = recentEvents.map { event in
+                guard event.hookToken == hookToken else { return event }
+                var read = event
+                read.isRead = true
+                return read
+            }
             return events
         } catch {
             report(error)
@@ -509,7 +662,7 @@ final class AppModel {
     func handleNotificationTap(_ event: LocalEvent?) {
         guard let event else { return }
         if let url = event.url {
-            UIApplication.shared.open(url, options: [:], completionHandler: nil)
+            platform.open(url)
             return
         }
         openChannel(fromNotification: event.hookToken)
@@ -547,8 +700,7 @@ final class AppModel {
     }
 
     func openNotificationSettings() {
-        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
-        UIApplication.shared.open(url, options: [:], completionHandler: nil)
+        platform.openNotificationSettings()
     }
 
     // MARK: Helpers
@@ -624,7 +776,7 @@ extension AppModel {
         UserDefaults.standard.string(forKey: "NotiPreviewData")
     }
 
-    /// A model with sample data and no network, permission prompt or notification center access.
+    /// A model with sample data and no network, permission prompt, notification center or platform access.
     /// The sample data is written to a temporary store. It appears once the first load finishes,
     /// so the first frame can be empty.
     static func preview(empty: Bool = false) -> AppModel {
@@ -632,7 +784,7 @@ extension AppModel {
             .appendingPathComponent("noti-preview-\(UUID().uuidString).sqlite")
         do {
             let store = try AppGroupStore(databaseURL: databaseURL)
-            let model = AppModel(store: store, client: nil, config: nil, isPreview: true)
+            let model = AppModel(store: store, client: nil, config: nil, platform: NoopPlatformServices(), isPreview: true)
             Task { await model.seedPreview(empty: empty) }
             return model
         } catch {
@@ -640,6 +792,7 @@ extension AppModel {
                 store: nil,
                 client: nil,
                 config: nil,
+                platform: NoopPlatformServices(),
                 isPreview: true,
                 errorMessage: AppModelError.storage.errorDescription
             )
@@ -660,11 +813,19 @@ extension AppModel {
     }
 
     private func seedPreview(empty: Bool) async {
+        let now = Date()
+        linkedDevices = [
+            LinkedDevice(id: "preview-ios", platform: "ios", isCurrent: true, linkedAt: now.addingTimeInterval(-86_400)),
+        ]
+        if !empty {
+            linkedDevices.append(
+                LinkedDevice(id: "preview-macos", platform: "macos", isCurrent: false, linkedAt: now.addingTimeInterval(-3_600))
+            )
+        }
         guard let store, !empty else {
             await reload()
             return
         }
-        let now = Date()
         let seedChannels: [PreviewChannel] = [
             PreviewChannel(name: "Prod Server", snoozeMinutes: 45),
             PreviewChannel(name: "GitHub", snoozeMinutes: nil),
@@ -708,6 +869,5 @@ extension AppModel {
         }
         await reload()
     }
-
 }
 #endif
