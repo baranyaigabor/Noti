@@ -9,6 +9,10 @@ export function newHookToken(): string {
   return `wh_${randomHex(32)}`;
 }
 
+export function isHookToken(value: string): boolean {
+  return /^wh_[a-f0-9]{64}$/.test(value);
+}
+
 export function nowSeconds(): number {
   return Math.floor(Date.now() / 1000);
 }

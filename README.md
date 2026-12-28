@@ -138,7 +138,7 @@ Az AppIcon PNG-t a `scripts/generate-icons.sh` állítja elő az `assets/noti-ic
    és állítsd be a `NOTI_API_BASE_URL` értékét ugyanerre a címre (`http://192.168.1.20:8787`). Az `#include?` miatt ez felülírja az éles címet, a fájl nem kerül a repóba.
 5. Futtasd `xcodegen generate` után az appot egy valódi iPhone-on. Első indításkor az iOS a helyi hálózat használatát kéri, engedélyezd.
 
-Megjegyzés: a push kézbesítést valódi eszközön ellenőrizd, a szimulátor viselkedése eltérhet. Debug build a sandbox APNs környezetet használja, Release build a production-t.
+Megjegyzés: a push kézbesítést valódi eszközön ellenőrizd, a szimulátor viselkedése eltérhet. A helyi `wrangler dev` HTTP/1.1-gyel küld kifelé, az APNs viszont HTTP/2-t vár, ezért a valódi push teszthez a kitett (deployolt) Worker kell. Debug build a sandbox APNs környezetet használja, Release build a production-t.
 
 ## 5. Tesztek
 

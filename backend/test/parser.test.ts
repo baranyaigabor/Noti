@@ -252,6 +252,17 @@ describe('parseWebhook: provider detection', () => {
     expect(result).toMatchObject({ title: 'acme/api', body: 'fix: retry', level: 'green' });
   });
 
+  it.each([
+    ['failure', 'red'],
+    ['timed_out', 'red'],
+    ['success', 'green'],
+  ])('GitHub workflow_run %s is %s', (conclusion, level) => {
+    const event = parseWebhook(
+      json({ action: 'completed', repository: { full_name: 'a/b' }, workflow_run: { name: 'CI', status: 'completed', conclusion } }),
+    );
+    expect(event).toMatchObject({ title: 'a/b', body: `CI: ${conclusion}`, level });
+  });
+
   it('GitHub pull request: uses the PR title', () => {
     const result = parseWebhook(
       json({ repository: { full_name: 'acme/api' }, pull_request: { title: 'Add X' } }),

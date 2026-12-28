@@ -4,7 +4,7 @@ import { log, maskHookToken } from '../services/log';
 import { parseWebhook } from '../services/parser';
 import { bindingRateLimiter, type RateLimiter } from '../services/ratelimit';
 import { readCappedText } from '../services/text';
-import { nowSeconds } from '../services/util';
+import { isHookToken, nowSeconds } from '../services/util';
 import type { AppContext, AppEnv } from '../types';
 
 /** Body bytes read from a webhook request. Anything beyond this is dropped, never an error. */
@@ -29,10 +29,15 @@ export async function handleHook(
   resolveLimiter: LimiterResolver,
 ): Promise<Response> {
   const hookToken = c.req.param('hook_token');
+  // Malformed tokens cannot exist, so they are answered without a database read.
+  if (!isHookToken(hookToken)) return c.json({ error: 'channel_deleted_or_invalid' }, 410);
   const channel = await c.env.DB.prepare('SELECT hook_token, name, snoozed_until FROM channels WHERE hook_token = ?')
     .bind(hookToken)
     .first<ChannelRow>();
   if (!channel) return c.json({ error: 'channel_deleted_or_invalid' }, 410);
+
+  // Hono serves HEAD through the GET route. A link checker probing the URL must not send a push.
+  if (c.req.raw.method === 'HEAD') return c.body(null, 200);
 
   const decision = await resolveLimiter(c.env).limit(hookToken);
   if (!decision.allowed) {

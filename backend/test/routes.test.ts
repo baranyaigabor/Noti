@@ -79,6 +79,47 @@ describe('auth on /v1/*', () => {
   });
 });
 
+describe('abuse limits', () => {
+  it('429 per client IP on /v1/*', async () => {
+    const app = createApp({ apiRateLimiter: () => ({ limit: async () => ({ allowed: false, retryAfter: 60 }) }) });
+    const res = await call('/v1/channels', { secret: newSecret(), app, headers: { 'cf-connecting-ip': '192.0.2.1' } });
+    expect(res.status).toBe(429);
+    expect(res.headers.get('Retry-After')).toBe('60');
+  });
+
+  it('413 for an oversized /v1 body', async () => {
+    const res = await call('/v1/device', { method: 'PUT', secret: newSecret(), json: { platform: 'ios', pad: 'x'.repeat(5000) } });
+    expect(res.status).toBe(413);
+  });
+
+  it('403 once a device has 100 channels', async () => {
+    const secret = newSecret();
+    await registerDevice(secret);
+    const { json } = await createChannel(secret);
+    await workerEnv.DB.batch(
+      Array.from({ length: 99 }, (_, i) => [
+        workerEnv.DB.prepare('INSERT INTO channels VALUES (?, ?, ?, NULL, 1)').bind(`wh_fill_${secret}_${i}`, secret, 'x'),
+        workerEnv.DB.prepare('INSERT INTO channel_devices VALUES (?, ?, 1)').bind(`wh_fill_${secret}_${i}`, secret),
+      ]).flat(),
+    );
+    expect((await createChannel(secret)).status).toBe(403);
+    await call(`/v1/channels/${json.hook_token}`, { method: 'DELETE', secret });
+    expect((await createChannel(secret)).status).toBe(201);
+  });
+
+  it('HEAD on a webhook answers 200 without a push, and 410 for a missing channel', async () => {
+    const secret = newSecret();
+    await registerDevice(secret);
+    const { json } = await createChannel(secret);
+    const spy = vi.spyOn(console, 'warn');
+    const fetchSpy = mockApns();
+    expect((await call(`/h/${json.hook_token}`, { method: 'HEAD' })).status).toBe(200);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(spy).not.toHaveBeenCalled();
+    expect((await call(`/h/wh_${randomHex(32)}`, { method: 'HEAD' })).status).toBe(410);
+  });
+});
+
 describe('PUT /v1/device', () => {
   it('registers a device and returns the snooze state', async () => {
     const secret = newSecret();

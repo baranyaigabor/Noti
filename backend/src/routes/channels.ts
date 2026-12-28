@@ -6,6 +6,9 @@ import { readJsonBody } from './json';
 
 export const channelRoutes = new Hono<AppContext>();
 
+/** Far above real use. It bounds how many rows one device secret can create. */
+export const MAX_CHANNELS_PER_DEVICE = 100;
+
 interface ChannelRow {
   hook_token: string;
   name: string;
@@ -47,7 +50,7 @@ channelRoutes.get('/channels', async (c) => {
 // POST /v1/channels: create a channel owned by the calling device.
 channelRoutes.post('/channels', async (c) => {
   const parsed = await readJsonBody(c.req.raw);
-  if (!parsed.ok) return c.json({ error: 'invalid_json' }, 400);
+  if (!parsed.ok) return c.json({ error: parsed.error }, parsed.status);
   const input = validateChannelBody(parsed.value);
   if (!input.ok) return c.json({ error: 'validation_failed', field: input.field, message: input.message }, 400);
 
@@ -57,6 +60,13 @@ channelRoutes.post('/channels', async (c) => {
     .first();
   if (!device) {
     return c.json({ error: 'device_not_registered', message: 'Call PUT /v1/device first.' }, 409);
+  }
+
+  const owned = await c.env.DB.prepare('SELECT COUNT(*) AS count FROM channel_devices WHERE device_secret = ?')
+    .bind(secret)
+    .first<{ count: number }>();
+  if ((owned?.count ?? 0) >= MAX_CHANNELS_PER_DEVICE) {
+    return c.json({ error: 'channel_limit_reached', limit: MAX_CHANNELS_PER_DEVICE }, 403);
   }
 
   const hookToken = newHookToken();
@@ -81,7 +91,7 @@ channelRoutes.post('/channels', async (c) => {
 // PATCH /v1/channels/:hook_token/snooze: only a linked device may do this (otherwise 404).
 channelRoutes.patch('/channels/:hook_token/snooze', async (c) => {
   const parsed = await readJsonBody(c.req.raw);
-  if (!parsed.ok) return c.json({ error: 'invalid_json' }, 400);
+  if (!parsed.ok) return c.json({ error: parsed.error }, parsed.status);
   const input = validateSnoozeBody(parsed.value);
   if (!input.ok) return c.json({ error: 'validation_failed', field: input.field, message: input.message }, 400);
 

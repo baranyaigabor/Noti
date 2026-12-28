@@ -36,6 +36,7 @@ const RED_WORDS = new Set([
   'red', 'error', 'err', 'critical', 'crit', 'fatal', 'alert', 'firing', 'alerting', 'down', 'fail', 'failed',
 ]);
 const YELLOW_WORDS = new Set(['yellow', 'warn', 'warning', 'degraded', 'pending']);
+const GITHUB_FAILED_CONCLUSIONS = new Set(['failure', 'timed_out', 'startup_failure']);
 const GREEN_WORDS = new Set(['green', 'ok', 'info', 'success', 'resolved', 'up']);
 
 /** Known keyword -> level, or null when the word is not recognised. Never throws. */
@@ -147,7 +148,12 @@ function fromJsonObject(obj: Obj): Draft {
     body = text(obj.msg);
   } else if (fullName !== null) {
     title = fullName;
-    body =
+    const run = nested(obj, 'workflow_run');
+    if (run !== null) {
+      level = GITHUB_FAILED_CONCLUSIONS.has(text(run.conclusion) ?? '') ? 'red' : 'green';
+      body = [text(run.name), text(run.conclusion) ?? text(run.status)].filter((part) => part !== null).join(': ') || null;
+    }
+    body ??=
       text(nested(obj, 'head_commit')?.message) ??
       text(nested(obj, 'pull_request')?.title) ??
       text(nested(obj, 'issue')?.title);

@@ -26,3 +26,12 @@ namespace_id = "1001"
 [ratelimits.simple]
 limit = 60
 period = 60
+
+# Brake for /v1/*: 120 requests per 60 seconds per client IP, so one client cannot use up the D1 quota quickly.
+[[ratelimits]]
+name = "API_RATE_LIMIT"
+namespace_id = "1002"
+
+[ratelimits.simple]
+limit = 120
+period = 60

@@ -10,7 +10,7 @@ export const deviceRoutes = new Hono<AppContext>();
 // An empty token means "not known yet" (launch before APNs answered), so it never replaces a stored one.
 deviceRoutes.put('/device', async (c) => {
   const parsed = await readJsonBody(c.req.raw);
-  if (!parsed.ok) return c.json({ error: 'invalid_json' }, 400);
+  if (!parsed.ok) return c.json({ error: parsed.error }, parsed.status);
   const input = validateDeviceBody(parsed.value);
   if (!input.ok) return c.json({ error: 'validation_failed', field: input.field, message: input.message }, 400);
 
@@ -37,7 +37,7 @@ deviceRoutes.put('/device', async (c) => {
 // PATCH /v1/device/snooze: global snooze for this device (null clears it).
 deviceRoutes.patch('/device/snooze', async (c) => {
   const parsed = await readJsonBody(c.req.raw);
-  if (!parsed.ok) return c.json({ error: 'invalid_json' }, 400);
+  if (!parsed.ok) return c.json({ error: parsed.error }, parsed.status);
   const input = validateSnoozeBody(parsed.value);
   if (!input.ok) return c.json({ error: 'validation_failed', field: input.field, message: input.message }, 400);
 
