@@ -67,7 +67,7 @@ public struct NotiStatusBadge: View {
                 .lineLimit(1)
         }
         .padding(.horizontal, NotiMetrics.spacingSM)
-        .padding(.vertical, NotiMetrics.spacingXS)
+        .padding(.vertical, 3)
         .background(Rectangle().fill(accent.opacity(NotiMetrics.badgeBackgroundOpacity)))
         .overlay(Rectangle().strokeBorder(accent, lineWidth: hairline))
     }

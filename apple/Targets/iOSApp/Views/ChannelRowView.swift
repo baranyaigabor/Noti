@@ -11,9 +11,16 @@ struct ChannelRowView: View {
     let onSnooze: () -> Void
     let onDelete: () -> Void
 
+    private enum SwipeDragState: Equatable {
+        case inactive
+        case undecided
+        case horizontal(CGFloat)
+        case vertical
+    }
+
     @State private var copyFeedback = CopyFeedbackState()
-    @State private var dragOffset: CGFloat = 0
-    @State private var isHorizontalDrag: Bool?
+    @GestureState private var dragState: SwipeDragState = .inactive
+    @State private var suppressTap = false
 
     @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -22,6 +29,13 @@ struct ChannelRowView: View {
     private let actionButtonWidth: CGFloat = 78
     private var totalActionsWidth: CGFloat { actionButtonWidth * 2 }
     private var isOpen: Bool { openSwipeToken == channel.hookToken }
+
+    private var dragOffset: CGFloat {
+        if case .horizontal(let dx) = dragState {
+            return dx
+        }
+        return 0
+    }
 
     private var effectiveOffset: CGFloat {
         let base: CGFloat = isOpen ? -totalActionsWidth : 0
@@ -41,7 +55,15 @@ struct ChannelRowView: View {
         }
         .clipped()
         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: isOpen)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: dragState == .inactive)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: copyFeedback.isCopied)
+        .onChange(of: dragState) { oldValue, newValue in
+            if case .horizontal = oldValue, newValue == .inactive {
+                Task { @MainActor in
+                    suppressTap = false
+                }
+            }
+        }
         .onDisappear {
             copyFeedback.cancel()
         }
@@ -90,6 +112,7 @@ struct ChannelRowView: View {
 
         return HStack(spacing: 0) {
             Button {
+                if suppressTap { return }
                 if openSwipeToken != nil {
                     openSwipeToken = nil
                 } else {
@@ -108,6 +131,10 @@ struct ChannelRowView: View {
                             .foregroundStyle(NotiColor.textSecondary)
                             .lineLimit(1)
                             .truncationMode(hasMessage ? .tail : .middle)
+                            .frame(
+                                minHeight: dynamicTypeSize.isAccessibilitySize ? nil : 19,
+                                alignment: .leading
+                            )
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -154,7 +181,7 @@ struct ChannelRowView: View {
                 }
             }
         } else {
-            HStack(alignment: .firstTextBaseline, spacing: NotiMetrics.spacingSM) {
+            HStack(alignment: .center, spacing: NotiMetrics.spacingSM) {
                 channelNameText
                     .layoutPriority(1)
                 if isSnoozed, let until = channel.snoozedUntil {
@@ -165,6 +192,7 @@ struct ChannelRowView: View {
                     .fixedSize()
                 }
             }
+            .frame(minHeight: 22, alignment: .leading)
         }
     }
 
@@ -223,40 +251,54 @@ struct ChannelRowView: View {
     // MARK: - Horizontal Swipe Gesture (Scroll-Friendly)
 
     private var horizontalSwipeGesture: some Gesture {
-        DragGesture(minimumDistance: 14, coordinateSpace: .local)
-            .onChanged { value in
+        DragGesture(minimumDistance: 14, coordinateSpace: .global)
+            .updating($dragState) { value, state, _ in
                 let dx = value.translation.width
                 let dy = value.translation.height
 
-                if isHorizontalDrag == nil {
+                switch state {
+                case .inactive, .undecided:
                     if abs(dx) > abs(dy) * 1.25 && abs(dx) > 10 {
-                        isHorizontalDrag = true
-                        if openSwipeToken != nil && openSwipeToken != channel.hookToken {
-                            openSwipeToken = nil
-                        }
+                        state = .horizontal(dx)
                     } else if abs(dy) > abs(dx) {
-                        isHorizontalDrag = false
-                        return
+                        state = .vertical
                     } else {
-                        return
+                        state = .undecided
                     }
+                case .horizontal:
+                    state = .horizontal(dx)
+                case .vertical:
+                    break
                 }
+            }
+            .onChanged { value in
+                let dx = value.translation.width
+                let dy = value.translation.height
+                let engagedHorizontal: Bool = {
+                    if case .horizontal = dragState { return true }
+                    return abs(dx) > abs(dy) * 1.25 && abs(dx) > 10
+                }()
+                guard engagedHorizontal else { return }
 
-                guard isHorizontalDrag == true else { return }
-                dragOffset = dx
+                suppressTap = true
+                if openSwipeToken != nil && openSwipeToken != channel.hookToken {
+                    openSwipeToken = nil
+                }
             }
             .onEnded { value in
-                defer {
-                    dragOffset = 0
-                    isHorizontalDrag = nil
-                }
-                guard isHorizontalDrag == true else { return }
+                guard suppressTap else { return }
 
-                let projected = (isOpen ? -totalActionsWidth : 0) + value.predictedEndTranslation.width
-                if projected < -totalActionsWidth * 0.45 {
+                let base: CGFloat = isOpen ? -totalActionsWidth : 0
+                let projected = base + value.predictedEndTranslation.width
+                let actual = base + value.translation.width
+                if projected < -totalActionsWidth * 0.45 || actual < -totalActionsWidth * 0.5 {
                     openSwipeToken = channel.hookToken
                 } else if isOpen {
                     openSwipeToken = nil
+                }
+
+                Task { @MainActor in
+                    suppressTap = false
                 }
             }
     }

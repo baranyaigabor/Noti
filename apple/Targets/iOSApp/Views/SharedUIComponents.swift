@@ -109,20 +109,36 @@ struct InteractivePopEnabler: UIViewControllerRepresentable {
 
 // MARK: - Sharp Sheet Chrome (No Liquid Glass)
 
-/// Forces sharp 0 pt corners, opaque `#0A0A0A` background, and a full-width 1 px `#222222` top edge.
+/// Forces sharp 0 pt corners, opaque `#0A0A0A` background, and crisp 1 px `#222222` framing:
+/// complete 4-sided border on partial-height (inset) sheets and top hairline only on full-height sheets.
 struct NotiSheetChromeModifier: ViewModifier {
+    @Environment(\.displayScale) private var displayScale
+
     func body(content: Content) -> some View {
-        VStack(spacing: 0) {
-            NotiHairlineDivider(color: NotiColor.borderSubtle)
-            content
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(NotiColor.bgElevated)
-        .presentationCornerRadius(0)
-        .presentationBackground(NotiColor.bgElevated)
-        .presentationDragIndicator(.hidden)
-        .preferredColorScheme(.dark)
-        .tint(NotiColor.textPrimary)
+        content
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .background(NotiColor.bgElevated)
+            .overlay {
+                GeometryReader { proxy in
+                    let hairline = NotiMetrics.hairline(for: displayScale)
+                    if proxy.size.height < 560 {
+                        Rectangle()
+                            .strokeBorder(NotiColor.borderSubtle, lineWidth: hairline)
+                            .ignoresSafeArea()
+                    } else {
+                        VStack(spacing: 0) {
+                            NotiHairlineDivider(color: NotiColor.borderSubtle)
+                            Spacer(minLength: 0)
+                        }
+                    }
+                }
+                .allowsHitTesting(false)
+            }
+            .presentationCornerRadius(0)
+            .presentationBackground(NotiColor.bgElevated)
+            .presentationDragIndicator(.hidden)
+            .preferredColorScheme(.dark)
+            .tint(NotiColor.textPrimary)
     }
 }
 
@@ -158,6 +174,7 @@ final class CopyFeedbackState {
     func cancel() {
         resetTask?.cancel()
         resetTask = nil
+        isCopied = false
     }
 }
 
@@ -185,7 +202,7 @@ enum NotiRelativeTimeFormatter {
     static func string(from date: Date, now: Date) -> String {
         let delta = now.timeIntervalSince(date)
         if abs(delta) < 60 {
-            return L10n.format("remaining.minutes", 0)
+            return L10n.string("time.now")
         }
         return formatter.localizedString(for: date, relativeTo: now)
     }

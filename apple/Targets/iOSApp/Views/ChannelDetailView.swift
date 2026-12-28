@@ -14,6 +14,7 @@ struct ChannelDetailView: View {
 
     @State private var events: [LocalEvent] = []
     @State private var selectedPreset: SnoozePreset?
+    @State private var expectedSnoozeUntil: Date?
     @State private var showDeleteAlert = false
     @State private var isDeleting = false
 
@@ -63,6 +64,7 @@ struct ChannelDetailView: View {
         .background(InteractivePopEnabler())
         .task(id: appModel.revision) {
             events = await appModel.events(for: hookToken)
+            syncSelectedPresetWithChannel()
         }
         .onDisappear {
             urlCopyFeedback.cancel()
@@ -206,8 +208,11 @@ struct ChannelDetailView: View {
     // MARK: - Snooze Section
 
     private func snoozeSection(_ channel: LocalChannel) -> some View {
-        TimelineView(.periodic(from: .now, by: 15)) { context in
+        let hairline = NotiMetrics.hairline(for: displayScale)
+
+        return TimelineView(.periodic(from: .now, by: 15)) { context in
             let isSnoozed = channel.isSnoozed(at: context.date)
+            let isUnknownActivePreset = isSnoozed && selectedPreset == nil
 
             VStack(alignment: .leading, spacing: NotiMetrics.spacingSM) {
                 HStack(spacing: NotiMetrics.spacingSM) {
@@ -227,7 +232,7 @@ struct ChannelDetailView: View {
                     }
                 }
 
-                NotiFlowLayout(horizontalSpacing: NotiMetrics.spacingSM, verticalSpacing: NotiMetrics.spacingSM) {
+                NotiFlowLayout(horizontalSpacing: NotiMetrics.spacingSM, verticalSpacing: NotiMetrics.spacingXS) {
                     ForEach(SnoozePreset.allCases) { preset in
                         let isSelected: Bool = {
                             if preset == .off {
@@ -237,10 +242,7 @@ struct ChannelDetailView: View {
                         }()
 
                         Button {
-                            selectedPreset = preset == .off ? nil : preset
-                            Task {
-                                await appModel.setSnooze(preset, for: channel.hookToken)
-                            }
+                            applySnooze(preset, currentChannel: channel)
                         } label: {
                             Text(L10n.string(preset.titleKey))
                         }
@@ -254,7 +256,74 @@ struct ChannelDetailView: View {
                         .accessibilityAddTraits(isSelected ? .isSelected : [])
                     }
                 }
+                .padding(.horizontal, NotiMetrics.spacingSM)
+                .padding(.vertical, NotiMetrics.spacingXS)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    Rectangle().fill(
+                        isUnknownActivePreset
+                            ? NotiColor.statusYellow.opacity(NotiMetrics.badgeBackgroundOpacity)
+                            : NotiColor.bgElevated
+                    )
+                )
+                .overlay(
+                    Rectangle().strokeBorder(
+                        isUnknownActivePreset ? NotiColor.statusYellow : NotiColor.borderSubtle,
+                        lineWidth: hairline
+                    )
+                )
+                .overlay(alignment: .leading) {
+                    if isUnknownActivePreset {
+                        Rectangle()
+                            .fill(NotiColor.statusYellow)
+                            .frame(width: max(2, hairline * 2))
+                    }
+                }
             }
+        }
+    }
+
+    private func applySnooze(_ preset: SnoozePreset, currentChannel: LocalChannel) {
+        let previousPreset = selectedPreset
+        let previousUntil = currentChannel.snoozedUntil
+        selectedPreset = preset == .off ? nil : preset
+        expectedSnoozeUntil = nil
+
+        Task {
+            await appModel.setSnooze(preset, for: currentChannel.hookToken)
+            let updatedUntil = channel?.snoozedUntil
+            let isNowActive = SnoozeCalculator.isActive(updatedUntil, now: Date())
+
+            if preset == .off {
+                if isNowActive {
+                    selectedPreset = previousPreset
+                    expectedSnoozeUntil = updatedUntil
+                } else {
+                    selectedPreset = nil
+                    expectedSnoozeUntil = nil
+                }
+            } else {
+                if !isNowActive {
+                    selectedPreset = nil
+                    expectedSnoozeUntil = nil
+                } else if updatedUntil == previousUntil {
+                    selectedPreset = previousPreset
+                    expectedSnoozeUntil = updatedUntil
+                } else {
+                    expectedSnoozeUntil = updatedUntil
+                }
+            }
+        }
+    }
+
+    private func syncSelectedPresetWithChannel() {
+        let currentUntil = channel?.snoozedUntil
+        if !SnoozeCalculator.isActive(currentUntil, now: Date()) {
+            selectedPreset = nil
+            expectedSnoozeUntil = nil
+        } else if let expected = expectedSnoozeUntil, currentUntil != expected {
+            selectedPreset = nil
+            expectedSnoozeUntil = nil
         }
     }
 

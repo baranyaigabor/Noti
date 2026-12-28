@@ -183,9 +183,10 @@ public struct NotiChipButtonStyle: ButtonStyle {
             .foregroundStyle(foreground)
             .padding(.horizontal, NotiMetrics.spacingMD)
             .padding(.vertical, NotiMetrics.spacingSM)
+            .frame(minWidth: NotiMetrics.minHitTarget)
             .background(Rectangle().fill(background))
             .overlay(Rectangle().strokeBorder(stroke, lineWidth: hairline))
-            .frame(minWidth: NotiMetrics.minHitTarget, minHeight: NotiMetrics.minHitTarget)
+            .frame(minHeight: NotiMetrics.minHitTarget)
             .contentShape(Rectangle())
             .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: isPressed)
     }

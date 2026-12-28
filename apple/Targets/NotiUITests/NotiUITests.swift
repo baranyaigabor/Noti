@@ -37,7 +37,7 @@ final class NotiUITests: XCTestCase {
     func testChannelLifecycle() throws {
         try XCTSkipIf(Self.backendURL == nil, "Set NOTI_API_BASE_URL in the test runner environment.")
         launchLive()
-        dismissNotificationPermissionIfShown()
+        acceptSystemPromptsIfShown()
 
         let name = "UIT \(UUID().uuidString.prefix(8))"
         // Runs even if the test fails half way, so no channel is left on the dev backend.
@@ -192,17 +192,17 @@ final class NotiUITests: XCTestCase {
         app.launch()
     }
 
-    /// Accepts the notification permission prompt, which SpringBoard shows once per install.
-    /// Works with English and Hungarian button titles. Otherwise it taps the rightmost button, which is the affirmative one.
-    private func dismissNotificationPermissionIfShown() {
+    /// Accepts the first-launch prompts that SpringBoard shows: notifications, and on a phone also local network access.
+    /// Works with English and Hungarian button titles. Otherwise it taps the last button, which is the affirmative one.
+    private func acceptSystemPromptsIfShown() {
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        let alert = springboard.alerts.firstMatch
-        guard alert.waitForExistence(timeout: 5) else { return }
-        for title in ["Allow", "Engedélyezés"] where alert.buttons[title].exists {
-            alert.buttons[title].tap()
-            return
+        for _ in 0..<3 {
+            let alert = springboard.alerts.firstMatch
+            guard alert.waitForExistence(timeout: 4) else { return }
+            let known = ["Allow", "Engedélyezés", "OK"].map { alert.buttons[$0] }.first { $0.exists }
+            (known ?? alert.buttons.allElementsBoundByIndex.last)?.tap()
+            _ = waitUntil(timeout: 2) { !alert.exists }
         }
-        alert.buttons.allElementsBoundByIndex.last?.tap()
     }
 
     // MARK: Element helpers

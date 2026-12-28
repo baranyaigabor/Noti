@@ -54,13 +54,9 @@ struct ChannelListView: View {
                 .refreshable {
                     await appModel.refresh()
                 }
-                .background {
+                .onTapGesture {
                     if openSwipeToken != nil {
-                        Color.clear
-                            .contentShape(Rectangle())
-                            .onTapGesture {
-                                openSwipeToken = nil
-                            }
+                        openSwipeToken = nil
                     }
                 }
             }
@@ -228,6 +224,12 @@ struct ChannelListView: View {
         .padding(.horizontal, NotiMetrics.spacingMD)
         .padding(.vertical, NotiMetrics.spacingSM)
         .notiPanel()
+        .contentShape(Rectangle())
+        .onTapGesture {
+            if openSwipeToken != nil {
+                openSwipeToken = nil
+            }
+        }
     }
 
     private var summaryTitle: some View {
@@ -271,7 +273,10 @@ struct ChannelListView: View {
         let accent = NotiColor.level(level)
 
         return Button {
-            openSwipeToken = nil
+            if openSwipeToken != nil {
+                openSwipeToken = nil
+                return
+            }
             appModel.toggleFilter(filter)
         } label: {
             HStack(spacing: 6) {

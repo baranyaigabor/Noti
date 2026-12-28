@@ -106,7 +106,7 @@ struct CreateChannelSheet: View {
             .tint(NotiColor.textPrimary)
             .textInputAutocapitalization(.words)
             .autocorrectionDisabled()
-            .submitLabel(.done)
+            .submitLabel(.return)
             .focused($isNameFocused)
             .disabled(isSubmitting)
             .onSubmit {

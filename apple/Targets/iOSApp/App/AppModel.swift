@@ -63,12 +63,15 @@ final class AppModel {
     /// Increases when any mutation starts.
     @ObservationIgnored private var mutationSequence = 0
     @ObservationIgnored private var hasLoaded = false
+    /// Counts snooze choices per channel (and `globalSnoozeKey`). A reply is applied only if no newer choice was made.
+    @ObservationIgnored private var snoozeSequences: [String: Int] = [:]
     /// Channel to open once the store has loaded (notification tap during a cold start).
     @ObservationIgnored private var pendingNavigation: String?
 
     private static let summaryWindow: TimeInterval = 24 * 60 * 60
     private static let eventLimit = 100
     private static let maxSyncAttempts = 3
+    private static let globalSnoozeKey = "global"
 
     private static let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
@@ -167,6 +170,8 @@ final class AppModel {
     private func performRefresh() async {
         guard let store else { return }
         if !isPreview {
+            // iOS may have failed to hand out a token earlier, for example while offline. Ask again.
+            if apnsToken.isEmpty { UIApplication.shared.registerForRemoteNotifications() }
             notificationsDenied = await NotificationCenterBridge.authorizationDenied()
             await importDelivered(into: store)
         }
@@ -289,6 +294,7 @@ final class AppModel {
     private func performRegistration() async -> Bool {
         guard let client, let config, let store else { return false }
         let token = apnsToken
+        let snoozeSequence = snoozeSequences[Self.globalSnoozeKey, default: 0]
         do {
             let globalSnooze = try await client.registerDevice(
                 apnsToken: token,
@@ -297,7 +303,8 @@ final class AppModel {
             )
             isDeviceRegistered = true
             registeredToken = token
-            // The server is the authority for the global snooze, so its answer replaces the local copy.
+            // The server is the authority for the global snooze, unless the user changed it meanwhile.
+            guard isLatestSnooze(snoozeSequence, key: Self.globalSnoozeKey) else { return true }
             try await store.setGlobalSnooze(globalSnooze)
             globalSnoozeUntil = globalSnooze
             return true
@@ -396,6 +403,7 @@ final class AppModel {
 
         beginMutation()
         defer { endMutation() }
+        let sequence = nextSnoozeSequence(key: hookToken)
         do {
             try await store.setSnooze(until, for: hookToken)
         } catch {
@@ -406,8 +414,10 @@ final class AppModel {
         guard !isPreview, let client else { return }
         do {
             let confirmed = try await client.setSnooze(until: until, hookToken: hookToken)
+            guard isLatestSnooze(sequence, key: hookToken) else { return }
             try await store.setSnooze(confirmed, for: hookToken)
         } catch {
+            guard isLatestSnooze(sequence, key: hookToken) else { return }
             try? await store.setSnooze(before.snoozedUntil, for: hookToken)
             report(error)
         }
@@ -439,6 +449,7 @@ final class AppModel {
             return
         }
         let previous = globalSnoozeUntil
+        let sequence = nextSnoozeSequence(key: Self.globalSnoozeKey)
         let until = SnoozeCalculator.until(preset, from: Date(), calendar: .current)
         do {
             try await store.setGlobalSnooze(until)
@@ -450,9 +461,11 @@ final class AppModel {
         guard !isPreview, let client else { return }
         do {
             let confirmed = try await client.setGlobalSnooze(until: until)
+            guard isLatestSnooze(sequence, key: Self.globalSnoozeKey) else { return }
             try await store.setGlobalSnooze(confirmed)
             globalSnoozeUntil = confirmed
         } catch {
+            guard isLatestSnooze(sequence, key: Self.globalSnoozeKey) else { return }
             globalSnoozeUntil = previous
             try? await store.setGlobalSnooze(previous)
             report(error)
@@ -547,6 +560,16 @@ final class AppModel {
             throw AppModelError.notConfigured
         }
         return RemoteChannel(hookToken: hookToken, webhookURL: url, name: name, snoozedUntil: nil, createdAt: Date())
+    }
+
+    private func nextSnoozeSequence(key: String) -> Int {
+        let next = snoozeSequences[key, default: 0] + 1
+        snoozeSequences[key] = next
+        return next
+    }
+
+    private func isLatestSnooze(_ sequence: Int, key: String) -> Bool {
+        snoozeSequences[key, default: 0] == sequence
     }
 
     private func beginMutation() {
