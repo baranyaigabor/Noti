@@ -71,6 +71,34 @@ public struct NotiCard: Codable, Hashable, Sendable {
             self.k = k
             self.v = v
         }
+
+        private enum CodingKeys: String, CodingKey { case k, v, at }
+
+        /// `at` (unix seconds) wins over `v`: the moment is shown in this device's time zone.
+        public init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            k = try container.decode(String.self, forKey: .k)
+            v = try container.decode(String.self, forKey: .v)
+            if let at = try? container.decode(Double.self, forKey: .at), at > 0 {
+                v = Self.localText(Date(timeIntervalSince1970: at), now: Date(), calendar: .current)
+            }
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(k, forKey: .k)
+            try container.encode(v, forKey: .v)
+        }
+
+        /// `18:15` today, `Dec 27, 18:15` on another day.
+        static func localText(_ date: Date, now: Date, calendar: Calendar) -> String {
+            let formatter = DateFormatter()
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+            formatter.calendar = calendar
+            formatter.timeZone = calendar.timeZone
+            formatter.dateFormat = calendar.isDate(date, inSameDayAs: now) ? "HH:mm" : "MMM d, HH:mm"
+            return formatter.string(from: date)
+        }
     }
 
     public var template: Template
@@ -148,7 +176,7 @@ public struct NotiCard: Codable, Hashable, Sendable {
             bar.max > bar.min && bar.value.isFinite ? bar : nil
         }
         steps = (try? container.decode(Steps.self, forKey: .steps)).flatMap { steps in
-            (1...20).contains(steps.total) && (1...steps.total).contains(steps.current) ? steps : nil
+            (1...50).contains(steps.total) && (1...steps.total).contains(steps.current) ? steps : nil
         }
         code = (try? container.decode(Code.self, forKey: .code)).flatMap { code in
             guard !code.lines.isEmpty else { return nil }

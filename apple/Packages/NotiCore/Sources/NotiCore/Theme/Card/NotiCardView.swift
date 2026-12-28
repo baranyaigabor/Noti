@@ -159,8 +159,8 @@ public struct NotiCardView: View {
                 image: image,
                 inlineField: resolved.inlineMediaField
             )
-        case .text(let content):
-            NotiCardTextView(text: content)
+        case .text(let content, let detail):
+            NotiCardTextView(text: content, detail: detail)
         }
     }
 

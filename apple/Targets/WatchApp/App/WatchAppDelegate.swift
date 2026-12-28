@@ -37,7 +37,7 @@ final class WatchAppDelegate: NSObject, WKApplicationDelegate {
     func applicationDidFinishLaunching() {
         let center = UNUserNotificationCenter.current()
         center.delegate = self
-        center.setNotificationCategories([NotificationActions.category()])
+        center.setNotificationCategories([NotificationActions.category(openAction: false)])
         #if DEBUG
         // Test hook: a fresh Watch starts without the memory of an earlier link (`-NotiResetWatchLink YES`).
         if UserDefaults.standard.bool(forKey: "NotiResetWatchLink") {

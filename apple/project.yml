@@ -50,6 +50,8 @@ targets:
         embed: true
       - target: Noti-watchOS
         embed: true
+      - target: NotificationContent
+        embed: true
       - package: NotiCore
         product: NotiCore
     settings:
@@ -82,6 +84,30 @@ targets:
         SKIP_INSTALL: YES
         TARGETED_DEVICE_FAMILY: "1"
 
+  # The expanded notification. One implementation for iOS and macOS (Targets/NotificationContent).
+  # No App Group: it reads the notification's own payload. Its category is NOTI_ALERT (see Info.plist).
+  NotificationContent:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Targets/NotificationContent
+        excludes:
+          - "Info*.plist"
+          - "*.entitlements"
+    dependencies:
+      # Linked by hand: the code uses only a protocol of it, so the linker would drop it, and the system could not
+      # create the extension context (the extension traps at launch and the card stays empty).
+      - sdk: UserNotificationsUI.framework
+      - package: NotiCore
+        product: NotiCore
+    settings:
+      base:
+        PRODUCT_NAME: NotificationContent
+        PRODUCT_BUNDLE_IDENTIFIER: $(NOTI_CONTENT_BUNDLE_ID)
+        INFOPLIST_FILE: Targets/NotificationContent/Info.plist
+        SKIP_INSTALL: YES
+        TARGETED_DEVICE_FAMILY: "1"
+
   NotiUITests:
     type: bundle.ui-testing
     platform: iOS
@@ -110,6 +136,8 @@ targets:
           - "*.entitlements"
     dependencies:
       - target: NotificationService-macOS
+        embed: true
+      - target: NotificationContent-macOS
         embed: true
       - package: NotiCore
         product: NotiCore
@@ -146,6 +174,30 @@ targets:
         SKIP_INSTALL: YES
         # Both extension Info.plist files read NOTI_APP_GROUP.
         NOTI_APP_GROUP: $(NOTI_MAC_APP_GROUP)
+
+  # The expanded notification on the Mac. Same sources as the iOS one, sandboxed (Mac extensions must be).
+  NotificationContent-macOS:
+    type: app-extension
+    platform: macOS
+    sources:
+      - path: Targets/NotificationContent
+        excludes:
+          - "Info*.plist"
+          - "*.entitlements"
+    dependencies:
+      # Linked by hand: the code uses only a protocol of it, so the linker would drop it, and the system could not
+      # create the extension context (the extension traps at launch and the card stays empty).
+      - sdk: UserNotificationsUI.framework
+      - package: NotiCore
+        product: NotiCore
+    settings:
+      base:
+        PRODUCT_NAME: NotificationContent-macOS
+        PRODUCT_BUNDLE_IDENTIFIER: $(NOTI_MAC_CONTENT_BUNDLE_ID)
+        INFOPLIST_FILE: Targets/NotificationContent/Info-macOS.plist
+        CODE_SIGN_ENTITLEMENTS: Targets/NotificationContent/NotificationContent-macOS.entitlements
+        ENABLE_HARDENED_RUNTIME: YES
+        SKIP_INSTALL: YES
 
   NotiMacUITests:
     type: bundle.ui-testing
@@ -229,6 +281,7 @@ schemes:
       targets:
         Noti-iOS: all
         NotificationService: all
+        NotificationContent: all
         Noti-watchOS: all
         NotificationService-watchOS: all
     run:
@@ -243,6 +296,7 @@ schemes:
       targets:
         Noti-macOS: all
         NotificationService-macOS: all
+        NotificationContent-macOS: all
     run:
       config: Debug
     test:

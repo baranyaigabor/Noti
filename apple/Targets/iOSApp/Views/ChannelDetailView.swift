@@ -18,6 +18,9 @@ struct ChannelDetailView: View {
     @State private var expectedSnoozeUntil: Date?
     @State private var showDeleteAlert = false
     @State private var isDeleting = false
+    @State private var showTapTarget = false
+    /// History rows whose inline card is open (docs/CONTRACT-RICH.md, section 10).
+    @State private var expandedEventIDs: Set<UUID> = []
 
     @State private var urlCopyFeedback = CopyFeedbackState()
     @State private var curlCopyFeedback = CopyFeedbackState()
@@ -46,6 +49,7 @@ struct ChannelDetailView: View {
                             }
 
                             webhookSection(channel)
+                            tapTargetSection(channel)
                             snoozeSection(channel)
                             eventsSection
                             deleteSection
@@ -212,6 +216,56 @@ struct ChannelDetailView: View {
         .accessibilityIdentifier("detail.copyCurl")
     }
 
+    // MARK: - Tap Target Section
+
+    /// "TAP OPENS  NodeStats": what a tap on this channel's notifications opens now (docs/CONTRACT-RICH.md, section 3).
+    private func tapTargetSection(_ channel: LocalChannel) -> some View {
+        Button {
+            showTapTarget = true
+        } label: {
+            HStack(spacing: NotiMetrics.spacingMD) {
+                Text(L10n.string("detail.target.label"))
+                    .notiBadgeTextStyle()
+                    .foregroundStyle(NotiColor.textSecondary)
+
+                Spacer(minLength: NotiMetrics.spacingSM)
+
+                switch appModel.tapOpens(for: channel) {
+                case .target(let target, let automatic):
+                    Text(target.displayName)
+                        .font(.notiBodyMedium)
+                        .foregroundStyle(NotiColor.textPrimary)
+                        .lineLimit(1)
+                    if automatic {
+                        Text(L10n.string("detail.target.auto"))
+                            .notiBadgeTextStyle()
+                            .foregroundStyle(NotiColor.textSecondary)
+                    }
+                case .notiChannel:
+                    Text(L10n.string("detail.target.notiDefault"))
+                        .font(.notiBodyMedium)
+                        .foregroundStyle(NotiColor.textPrimary)
+                }
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(NotiColor.textSecondary)
+                    .accessibilityHidden(true)
+            }
+            .padding(NotiMetrics.cardPadding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .notiPanel()
+        }
+        .buttonStyle(.notiPress())
+        .accessibilityIdentifier("detail.target")
+        .accessibilityLabel(L10n.string("detail.target.label"))
+        .sheet(isPresented: $showTapTarget) {
+            TapTargetSheet(channel: channel)
+                .presentationDetents([.medium, .large])
+                .notiSheetChrome()
+        }
+    }
+
     // MARK: - Snooze Section
 
     private func snoozeSection(_ channel: LocalChannel) -> some View {
@@ -373,61 +427,93 @@ struct ChannelDetailView: View {
 
     @ViewBuilder
     private func eventRow(_ event: LocalEvent, index: Int, now: Date) -> some View {
-        let rowBody = HStack(alignment: .top, spacing: NotiMetrics.spacingMD) {
-            NotiStatusDot(level: event.level)
-                .padding(.top, 6)
+        let expanded = expandedEventIDs.contains(event.id)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top, spacing: 0) {
+                // The row follows the tap resolver (docs/CONTRACT-RICH.md, section 3), not a fixed link.
+                Button {
+                    appModel.handleNotificationTap(event)
+                } label: {
+                    HStack(alignment: .top, spacing: NotiMetrics.spacingMD) {
+                        NotiStatusDot(level: event.level)
+                            .padding(.top, 6)
 
-            VStack(alignment: .leading, spacing: NotiMetrics.spacingXS) {
-                HStack(alignment: .firstTextBaseline, spacing: NotiMetrics.spacingSM) {
-                    Text(event.title)
-                        .font(.notiBodyMedium)
-                        .foregroundStyle(NotiColor.textPrimary)
-                        .lineLimit(2)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        VStack(alignment: .leading, spacing: NotiMetrics.spacingXS) {
+                            HStack(alignment: .firstTextBaseline, spacing: NotiMetrics.spacingSM) {
+                                Text(event.title)
+                                    .font(.notiBodyMedium)
+                                    .foregroundStyle(NotiColor.textPrimary)
+                                    .lineLimit(2)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
 
-                    Text(NotiRelativeTimeFormatter.string(from: event.receivedAt, now: now))
-                        .font(.notiMono)
-                        .foregroundStyle(NotiColor.textSecondary)
-                        .fixedSize()
+                                Text(NotiRelativeTimeFormatter.string(from: event.receivedAt, now: now))
+                                    .font(.notiMono)
+                                    .foregroundStyle(NotiColor.textSecondary)
+                                    .fixedSize()
+                            }
+
+                            if let subtitle = event.subtitle {
+                                Text(subtitle)
+                                    .notiBadgeTextStyle()
+                                    .foregroundStyle(NotiColor.textSecondary)
+                            }
+
+                            if !event.body.isEmpty {
+                                Text(event.body)
+                                    .font(.notiBody)
+                                    .foregroundStyle(NotiColor.textSecondary)
+                                    .lineLimit(3)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    }
+                    .padding(NotiMetrics.cardPadding)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
                 }
-
-                if !event.body.isEmpty {
-                    Text(event.body)
-                        .font(.notiBody)
-                        .foregroundStyle(NotiColor.textSecondary)
-                        .lineLimit(3)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-
-            if event.url != nil {
-                Image(systemName: "arrow.up.right")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(NotiColor.textPrimary)
-                    .padding(.top, 4)
-                    .accessibilityHidden(true)
-            }
-        }
-        .padding(NotiMetrics.cardPadding)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .notiPanel()
-
-        if let url = event.url {
-            Button {
-                openURL(url)
-            } label: {
-                rowBody
-            }
-            .buttonStyle(.notiPress())
-            .accessibilityIdentifier("detail.event.\(index)")
-            .accessibilityLabel(eventAccessibilityLabel(event, now: now))
-            .accessibilityHint(L10n.string("detail.openLink"))
-        } else {
-            rowBody
-                .accessibilityElement(children: .combine)
+                .buttonStyle(.notiPress())
                 .accessibilityIdentifier("detail.event.\(index)")
                 .accessibilityLabel(eventAccessibilityLabel(event, now: now))
+                .accessibilityHint(L10n.string("detail.openLink"))
+
+                Button {
+                    withAnimation(NotiMotion.swap(reduceMotion: reduceMotion)) {
+                        if expanded {
+                            expandedEventIDs.remove(event.id)
+                        } else {
+                            expandedEventIDs.insert(event.id)
+                        }
+                    }
+                } label: {
+                    Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(NotiColor.textPrimary)
+                        .frame(width: NotiMetrics.minHitTarget, height: NotiMetrics.minHitTarget)
+                }
+                .buttonStyle(.notiPress())
+                .accessibilityIdentifier("detail.event.expand.\(index)")
+                .accessibilityLabel(L10n.string(expanded ? "detail.history.collapse" : "detail.history.expand"))
+                .padding(.top, NotiMetrics.spacingXS)
+                .padding(.trailing, NotiMetrics.spacingXS)
+            }
+
+            if expanded {
+                // No image here: history keeps no image files (docs/CONTRACT-RICH.md, section 10).
+                NotiCardView(
+                    card: event.displayCard,
+                    level: event.level,
+                    sourceFallback: event.channelName,
+                    receivedAt: event.receivedAt,
+                    image: nil,
+                    style: .inline
+                )
+                .padding(.horizontal, NotiMetrics.cardPadding)
+                .padding(.bottom, NotiMetrics.cardPadding)
+                .transition(NotiMotion.contentSwap(reduceMotion: reduceMotion))
+            }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .notiPanel()
     }
 
     private func eventAccessibilityLabel(_ event: LocalEvent, now: Date) -> String {

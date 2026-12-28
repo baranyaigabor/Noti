@@ -9,7 +9,7 @@ final class WatchPlatformServices: PlatformServices {
     }
 
     /// The Watch has no browser. Channel taps open the channel in the app instead.
-    func open(_ url: URL) {}
+    func open(_ url: URL) async -> Bool { false }
 
     /// There is no notification Settings page on the Watch. The denied state is shown in the app.
     func openNotificationSettings() {}

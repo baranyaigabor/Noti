@@ -34,9 +34,9 @@ struct AppGroupStoreTests {
 
     // MARK: Schema
 
-    @Test func newDatabaseIsAtSchemaVersionOne() async throws {
+    @Test func newDatabaseIsAtCurrentSchemaVersion() async throws {
         let (store, _) = try makeStore()
-        #expect(try await store.schemaVersion() == 1)
+        #expect(try await store.schemaVersion() == 2)
     }
 
     @Test func reopeningKeepsDataAndSchemaVersion() async throws {
@@ -44,7 +44,7 @@ struct AppGroupStoreTests {
         try await store.upsert(try remote("wh_keep"))
         let reopened = try AppGroupStore(databaseURL: url)
         #expect(try await reopened.channels().map(\.hookToken) == ["wh_keep"])
-        #expect(try await reopened.schemaVersion() == 1)
+        #expect(try await reopened.schemaVersion() == 2)
     }
 
     @Test func databaseNewerThanThisBuildIsRejected() throws {
@@ -69,7 +69,7 @@ struct AppGroupStoreTests {
     @Test func upsertReplacesRemoteFieldsAndKeepsLastFields() async throws {
         let (store, _) = try makeStore()
         try await store.upsert(try remote("wh_a", name: "Before"))
-        try await store.insert(Fixture.event(hookToken: "wh_a", level: .red, receivedAt: Date(timeIntervalSince1970: 500), body: "Disk full"))
+        try await store.insert(Fixture.event(hookToken: "wh_a", level: .red, receivedAt: Date(timeIntervalSince1970: 500), title: "Disk full"))
 
         try await store.upsert(try remote("wh_a", name: "After", snoozed: Date(timeIntervalSince1970: 9_000)))
 
@@ -103,9 +103,18 @@ struct AppGroupStoreTests {
         #expect(try await store.channels().isEmpty)
     }
 
+    @Test func lastMessageIsTheTitleAndTheTextOnlyWhenThereIsNoOwnTitle() async throws {
+        let (store, _) = try makeStore()
+        try await store.upsert(try remote("wh_a"))
+        try await store.insert(Fixture.event(hookToken: "wh_a", receivedAt: Date(timeIntervalSince1970: 1), title: "CPU 96% on nas", body: "Above 90%"))
+        #expect(try await store.channel("wh_a")?.lastMessage == "CPU 96% on nas")
+        try await store.insert(Fixture.event(hookToken: "wh_a", receivedAt: Date(timeIntervalSince1970: 2), title: "Channel", body: "hi"))
+        #expect(try await store.channel("wh_a")?.lastMessage == "hi")
+    }
+
     @Test func syncBackfillsLastFieldsFromEventsThatArrivedFirst() async throws {
         let (store, _) = try makeStore()
-        try await store.insert(Fixture.event(hookToken: "wh_early", level: .yellow, receivedAt: Date(timeIntervalSince1970: 700), body: "Slow"))
+        try await store.insert(Fixture.event(hookToken: "wh_early", level: .yellow, receivedAt: Date(timeIntervalSince1970: 700), title: "Slow"))
         try await store.sync(remote: [try remote("wh_early")])
 
         let channel = try #require(try await store.channel("wh_early"))
@@ -188,7 +197,7 @@ struct AppGroupStoreTests {
         let (store, _) = try makeStore()
         try await store.upsert(try remote("wh_a"))
 
-        try await store.insert(Fixture.event(hookToken: "wh_a", level: .red, receivedAt: Date(timeIntervalSince1970: 200), body: "newer"))
+        try await store.insert(Fixture.event(hookToken: "wh_a", level: .red, receivedAt: Date(timeIntervalSince1970: 200), title: "newer"))
         try await store.insert(Fixture.event(hookToken: "wh_a", level: .green, receivedAt: Date(timeIntervalSince1970: 100), body: "older"))
 
         let channel = try #require(try await store.channel("wh_a"))

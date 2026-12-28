@@ -19,8 +19,13 @@ final class IOSPlatformServices: PlatformServices {
         UIApplication.shared.registerForRemoteNotifications()
     }
 
-    func open(_ url: URL) {
-        UIApplication.shared.open(url, options: [:], completionHandler: nil)
+    /// Reports whether iOS opened the link, so the tap can fall through to the next step.
+    func open(_ url: URL) async -> Bool {
+        await withCheckedContinuation { continuation in
+            UIApplication.shared.open(url, options: [:]) { success in
+                continuation.resume(returning: success)
+            }
+        }
     }
 
     func openNotificationSettings() {

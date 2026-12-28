@@ -23,12 +23,9 @@ extension MacAppDelegate: @preconcurrency UNUserNotificationCenterDelegate {
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
         let userInfo = response.notification.request.content.userInfo
-        if response.actionIdentifier == UNNotificationDefaultActionIdentifier {
-            let event = PushPayload.event(from: userInfo, now: Date())
-            model.handleNotificationTap(event)
-            if let event, event.url == nil {
-                menuBar?.showPanel()
-            }
+        // The Open action behaves like a tap (docs/CONTRACT-RICH.md, section 8). The model decides where it goes.
+        if response.actionIdentifier == UNNotificationDefaultActionIdentifier || response.actionIdentifier == NotificationActions.open {
+            model.handleNotificationTap(PushPayload.event(from: userInfo, now: Date()))
             completionHandler()
             return
         }

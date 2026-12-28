@@ -23,5 +23,8 @@ struct NotiWatchApp: App {
                     Task { await pairing.sync() }
                 }
         }
+
+        // The notification scene for NOTI_ALERT: the card in the watch style (docs/CONTRACT-RICH.md, section 9).
+        WKNotificationScene(controller: NotiNotificationController.self, category: NotificationActions.categoryIdentifier)
     }
 }

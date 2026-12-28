@@ -11,7 +11,7 @@ enum NotiCardFocal {
     case error(NotiCard.Code)
     case image(Image)
     case media
-    case text(String)
+    case text(String, detail: String?)
 }
 
 /// Resolves which focal view to show, applying graceful fallback when focal data is missing.
@@ -29,7 +29,12 @@ struct NotiCardResolvedContent {
         includeReceivedFallback: Bool
     ) {
         let rawFields = Array(card.fields.prefix(6))
-        let fallbackText = Self.nonEmpty(card.text) ?? Self.nonEmpty(card.title) ?? Self.nonEmpty(card.value)
+        let headline: NotiCardFocal? = {
+            let title = Self.nonEmpty(card.title) ?? Self.nonEmpty(card.value)
+            let text = Self.nonEmpty(card.text)
+            guard let first = title ?? text else { return nil }
+            return .text(first, detail: title == nil || text == title ? nil : text)
+        }()
 
         switch card.template {
         case .metric:
@@ -122,25 +127,14 @@ struct NotiCardResolvedContent {
             }
 
         case .data:
-            if !rawFields.isEmpty {
-                self.focal = Self.nonEmpty(card.title).map { .text($0) }
-                self.gridFields = rawFields
-                self.inlineMediaField = nil
-                self.fieldsAreFocal = true
-                self.focalTopSpacing = 11
-                return
-            }
+            break
 
         case .text:
-            if let text = fallbackText {
-                self.focal = .text(text)
-                if rawFields.isEmpty && includeReceivedFallback {
-                    self.gridFields = [
-                        NotiCard.Field(k: "RECEIVED", v: Self.formatTime(receivedAt))
-                    ]
-                } else {
-                    self.gridFields = rawFields
-                }
+            if let headline {
+                self.focal = headline
+                self.gridFields = rawFields.isEmpty && includeReceivedFallback
+                    ? [NotiCard.Field(k: "RECEIVED", v: Self.formatTime(receivedAt))]
+                    : rawFields
                 self.inlineMediaField = nil
                 self.fieldsAreFocal = false
                 self.focalTopSpacing = 12
@@ -148,26 +142,12 @@ struct NotiCardResolvedContent {
             }
         }
 
-        // Fallback when focal data is missing: field grid if available, else text.
-        if !rawFields.isEmpty {
-            self.focal = nil
-            self.gridFields = rawFields
-            self.inlineMediaField = nil
-            self.fieldsAreFocal = true
-            self.focalTopSpacing = 11
-        } else if let text = fallbackText {
-            self.focal = .text(text)
-            self.gridFields = []
-            self.inlineMediaField = nil
-            self.fieldsAreFocal = false
-            self.focalTopSpacing = 12
-        } else {
-            self.focal = nil
-            self.gridFields = []
-            self.inlineMediaField = nil
-            self.fieldsAreFocal = false
-            self.focalTopSpacing = 0
-        }
+        // Data cards, and every card whose focal data is missing: the headline (when there is one) and the fields.
+        self.focal = headline
+        self.gridFields = rawFields
+        self.inlineMediaField = nil
+        self.fieldsAreFocal = headline == nil
+        self.focalTopSpacing = headline == nil ? 11 : 12
     }
 
     private static func nonEmpty(_ value: String?) -> String? {
@@ -703,14 +683,26 @@ struct NotiCardMediaView: View {
 
 struct NotiCardTextView: View {
     let text: String
+    /// The message below a headline.
+    var detail: String?
 
     var body: some View {
-        Text(text)
-            .font(text.count > 60 ? NotiCardFont.plainTextMedium : NotiCardFont.plainTextLarge)
-            .foregroundStyle(NotiColor.textPrimary)
-            .lineSpacing(2)
-            .lineLimit(6)
-            .truncationMode(.tail)
-            .fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 6) {
+            Text(text)
+                .font(text.count > 60 || (detail != nil && text.count > 24)
+                    ? NotiCardFont.plainTextMedium : NotiCardFont.plainTextLarge)
+                .foregroundStyle(NotiColor.textPrimary)
+                .lineSpacing(2)
+                .lineLimit(detail == nil ? 6 : 3)
+            if let detail {
+                Text(detail)
+                    .font(NotiCardFont.quoteText)
+                    .foregroundStyle(NotiCardColor.textSoft)
+                    .lineSpacing(2)
+                    .lineLimit(8)
+            }
+        }
+        .truncationMode(.tail)
+        .fixedSize(horizontal: false, vertical: true)
     }
 }

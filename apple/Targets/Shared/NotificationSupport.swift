@@ -9,12 +9,19 @@ import NotiCore
 /// readable after the first unlock, so the action works while the phone is locked.
 enum NotificationActions {
     static let categoryIdentifier = "NOTI_ALERT"
+    /// Opens the event like a tap (docs/CONTRACT-RICH.md, section 3). Foreground. iPhone and Mac only.
+    static let open = "OPEN_EVENT"
     static let snooze15m = "SNOOZE_15M"
     static let snooze1h = "SNOOZE_1H"
     static let snooze8h = "SNOOZE_8H"
 
-    static func category() -> UNNotificationCategory {
-        let actions = [
+    /// `openAction` is false on watchOS, which has no Open action (docs/CONTRACT-RICH.md, section 8).
+    static func category(openAction: Bool = true) -> UNNotificationCategory {
+        var actions: [UNNotificationAction] = []
+        if openAction {
+            actions.append(UNNotificationAction(identifier: open, title: L10n.string("push.action.open"), options: [.foreground]))
+        }
+        actions += [
             UNNotificationAction(identifier: snooze15m, title: L10n.string("push.action.snooze15m"), options: []),
             UNNotificationAction(identifier: snooze1h, title: L10n.string("push.action.snooze1h"), options: []),
             UNNotificationAction(identifier: snooze8h, title: L10n.string("push.action.snooze8h"), options: []),

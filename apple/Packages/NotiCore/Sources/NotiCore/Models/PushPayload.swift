@@ -22,8 +22,25 @@ public enum PushPayload {
             body: body,
             url: httpURL(noti["url"] as? String),
             receivedAt: unixDate(noti["sent_at"]) ?? now,
-            isRead: false
+            isRead: false,
+            subtitle: alertSubtitle(userInfo["aps"]),
+            card: decodeCard(noti["card"]),
+            openPath: openPath(noti["open_path"] as? String)
         )
+    }
+
+    /// `noti.card` through JSON. A card that does not decode is dropped, and the event is kept.
+    static func decodeCard(_ value: Any?) -> NotiCard? {
+        guard let value, JSONSerialization.isValidJSONObject(value),
+              let data = try? JSONSerialization.data(withJSONObject: value)
+        else { return nil }
+        return try? JSONDecoder().decode(NotiCard.self, from: data)
+    }
+
+    /// `noti.open_path` must start with exactly one `/`. Anything else is dropped.
+    static func openPath(_ raw: String?) -> String? {
+        guard let raw, raw.hasPrefix("/"), !raw.hasPrefix("//"), raw.count <= 2048 else { return nil }
+        return raw
     }
 
     /// True for the silent push that asks the app to refresh from the server (`"noti_sync": 1`, docs/CONTRACT-PHASE3.md).
@@ -51,6 +68,14 @@ public enum PushPayload {
         default:
             return (fallbackTitle, "")
         }
+    }
+
+    /// `aps.alert.subtitle`, when the alert is a dictionary and has a non-empty subtitle.
+    private static func alertSubtitle(_ aps: Any?) -> String? {
+        guard let aps = aps as? [String: Any], let alert = aps["alert"] as? [String: Any],
+              let subtitle = alert["subtitle"] as? String, !subtitle.isEmpty
+        else { return nil }
+        return subtitle
     }
 
     private static func httpURL(_ raw: String?) -> URL? {

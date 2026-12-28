@@ -62,6 +62,8 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate {
         center.setNotificationCategories([NotificationActions.category()])
 
         menuBar = MenuBarController(model: model, shell: shell)
+        // The panel opens only when the model reports that Noti itself is the tap target.
+        platform.showChannelPanel = { [weak self] in self?.menuBar?.showPanel() }
         Task { await model.start() }
 
         #if DEBUG

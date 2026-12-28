@@ -22,7 +22,9 @@ let package = Package(
     .testTarget(
       name: "NotiCoreTests",
       dependencies: ["NotiCore"],
-      path: "Tests/NotiCoreTests"
+      path: "Tests/NotiCoreTests",
+      // A real schema v1 database, written by the v1 code (docs/CONTRACT-RICH.md, migration test).
+      resources: [.copy("Fixtures")]
     ),
   ],
   swiftLanguageModes: [.v6]

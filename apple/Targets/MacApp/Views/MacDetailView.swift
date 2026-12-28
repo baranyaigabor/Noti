@@ -22,6 +22,13 @@ struct MacDetailView: View {
     @State private var testSent = false
     @State private var testError: String?
     @State private var testResetTask: Task<Void, Never>?
+    @State private var editingTarget = false
+    @State private var targetDraft = ""
+    @State private var targetError: String?
+    @State private var installedApps: [ChannelTarget] = []
+    @FocusState private var isTargetFocused: Bool
+    /// History rows whose inline card is open (docs/CONTRACT-RICH.md, section 10).
+    @State private var expandedEventIDs: Set<UUID> = []
 
     private var channel: LocalChannel? {
         appModel.channels.first { $0.hookToken == hookToken }
@@ -50,6 +57,7 @@ struct MacDetailView: View {
                         }
 
                         webhookSection(channel)
+                        tapTargetSection(channel)
                         snoozeSection(channel)
                         eventsSection
                         deleteSection(channel)
@@ -300,61 +308,253 @@ struct MacDetailView: View {
         .animation(NotiMotion.swap(reduceMotion: reduceMotion), value: events.isEmpty)
     }
 
-    @ViewBuilder
-    private func eventRow(_ event: LocalEvent, index: Int, now: Date) -> some View {
-        let rowBody = HStack(alignment: .top, spacing: 8) {
-            NotiStatusDot(level: event.level, size: 6)
-                .padding(.top, 5)
+    // MARK: - Tap Target
 
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(event.title)
-                        .font(.custom(NotiFonts.chakraPetchMedium, size: 13))
-                        .foregroundStyle(NotiColor.textPrimary)
-                        .lineLimit(1)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-
-                    Text(NotiRelativeTimeFormatter.string(from: event.receivedAt, now: now))
-                        .font(.custom(NotiFonts.jetBrainsMonoRegular, size: 10))
-                        .foregroundStyle(NotiColor.textSecondary)
-                        .fixedSize()
-                }
-
-                if !event.body.isEmpty {
-                    Text(event.body)
-                        .font(.custom(NotiFonts.chakraPetchRegular, size: 12))
-                        .foregroundStyle(NotiColor.textSecondary)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-
-            if event.url != nil {
-                Image(systemName: "arrow.up.right")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(NotiColor.textPrimary)
-                    .padding(.top, 3)
-                    .accessibilityHidden(true)
-            }
-        }
-        .padding(9)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .notiPanel()
-
-        if let url = event.url {
+    /// "TAP OPENS  NodeStats": what a tap on this channel's notifications opens (docs/CONTRACT-RICH.md, section 3).
+    private func tapTargetSection(_ channel: LocalChannel) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
             Button {
-                openURL(url)
+                editingTarget.toggle()
+                targetError = nil
+                targetDraft = channel.target?.webAddress?.absoluteString ?? ""
             } label: {
-                rowBody
+                HStack(spacing: 8) {
+                    Text(L10n.string("detail.target.label"))
+                        .font(.custom(NotiFonts.jetBrainsMonoMedium, size: 10))
+                        .foregroundStyle(NotiColor.textSecondary)
+
+                    Spacer(minLength: 6)
+
+                    switch appModel.tapOpens(for: channel) {
+                    case .target(let target, let automatic):
+                        Text(target.displayName)
+                            .font(.custom(NotiFonts.chakraPetchMedium, size: 12))
+                            .foregroundStyle(NotiColor.textPrimary)
+                            .lineLimit(1)
+                        if automatic {
+                            Text(L10n.string("detail.target.auto"))
+                                .font(.custom(NotiFonts.jetBrainsMonoMedium, size: 10))
+                                .foregroundStyle(NotiColor.textSecondary)
+                        }
+                    case .notiChannel:
+                        Text(L10n.string("detail.target.notiDefault"))
+                            .font(.custom(NotiFonts.chakraPetchMedium, size: 12))
+                            .foregroundStyle(NotiColor.textPrimary)
+                    }
+
+                    Image(systemName: editingTarget ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(NotiColor.textSecondary)
+                        .accessibilityHidden(true)
+                }
+                .padding(9)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .notiPanel()
             }
             .buttonStyle(.notiPress())
-            .accessibilityIdentifier("detail.event.\(index)")
-            .accessibilityHint(L10n.string("detail.openLink"))
-        } else {
-            rowBody
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("detail.event.\(index)")
+            .accessibilityIdentifier("detail.target")
+
+            if editingTarget {
+                targetEditor(channel)
+                    .transition(NotiMotion.contentSwap(reduceMotion: reduceMotion))
+            }
         }
+        .animation(NotiMotion.swap(reduceMotion: reduceMotion), value: editingTarget)
+    }
+
+    /// One field for both: typing lists the installed apps with that name, and a web address is saved with Return.
+    /// No open panel: a sandboxed one needs its own entitlement and would take the focus from the menu bar panel.
+    private func targetEditor(_ channel: LocalChannel) -> some View {
+        let hairline = NotiMetrics.hairline(for: displayScale)
+        let matches = InstalledApps.matching(targetDraft, in: installedApps)
+
+        return VStack(alignment: .leading, spacing: 8) {
+            TextField(
+                L10n.string("detail.target.linkField"),
+                text: $targetDraft,
+                prompt: Text(L10n.string("detail.target.macPlaceholder")).foregroundStyle(NotiColor.textMuted)
+            )
+            .textFieldStyle(.plain)
+            .font(.custom(NotiFonts.jetBrainsMonoRegular, size: 11))
+            .foregroundStyle(NotiColor.textPrimary)
+            .focused($isTargetFocused)
+            .onSubmit {
+                if let first = matches.first { save(first, for: channel) } else { saveWebAddress(for: channel) }
+            }
+            .onChange(of: targetDraft) { targetError = nil }
+            .padding(.horizontal, 9)
+            .frame(height: 30)
+            .background(Rectangle().fill(NotiColor.bgPrimary))
+            .overlay(
+                Rectangle().strokeBorder(isTargetFocused ? NotiColor.textPrimary : NotiColor.borderActive, lineWidth: hairline)
+            )
+            .accessibilityIdentifier("detail.target.edit")
+
+            if !matches.isEmpty {
+                VStack(spacing: 0) {
+                    ForEach(Array(matches.enumerated()), id: \.element) { index, target in
+                        if index > 0 { NotiHairlineDivider() }
+                        Button {
+                            save(target, for: channel)
+                        } label: {
+                            Text(target.displayName)
+                                .font(.custom(NotiFonts.chakraPetchMedium, size: 12))
+                                .foregroundStyle(NotiColor.textPrimary)
+                                .lineLimit(1)
+                                .padding(.horizontal, 9)
+                                .frame(maxWidth: .infinity, minHeight: NotiMetrics.macHitTarget, alignment: .leading)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.notiPress())
+                        .accessibilityIdentifier("detail.target.app.\(index)")
+                    }
+                }
+                .notiPanel()
+            }
+
+            if let targetError {
+                Text(targetError)
+                    .font(.custom(NotiFonts.chakraPetchRegular, size: 11))
+                    .foregroundStyle(NotiColor.statusRed)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            HStack(spacing: 8) {
+                Button(L10n.string("detail.target.save")) {
+                    saveWebAddress(for: channel)
+                }
+                .buttonStyle(NotiMacPrimaryButtonStyle(fullWidth: true, height: 28))
+                .disabled(targetDraft.trimmingCharacters(in: .whitespaces).isEmpty || !matches.isEmpty)
+                .accessibilityIdentifier("detail.target.save")
+
+                Button(L10n.string("detail.target.reset")) {
+                    resetTarget(for: channel)
+                }
+                .buttonStyle(NotiMacOutlinedButtonStyle(accent: NotiColor.textSecondary))
+                .disabled(channel.target == nil)
+                .accessibilityIdentifier("detail.target.reset")
+            }
+        }
+        .task {
+            installedApps = await Task.detached { InstalledApps.all() }.value
+            isTargetFocused = true
+        }
+    }
+
+    private func save(_ target: ChannelTarget, for channel: LocalChannel) {
+        targetError = nil
+        let hookToken = channel.hookToken
+        Task {
+            do {
+                try await appModel.setTarget(target, for: hookToken)
+                editingTarget = false
+            } catch {
+                targetError = error.localizedDescription
+            }
+        }
+    }
+
+    private func saveWebAddress(for channel: LocalChannel) {
+        do {
+            save(.link(try ChannelTarget.validatedLink(targetDraft)), for: channel)
+        } catch {
+            targetError = L10n.string("detail.target.invalid")
+        }
+    }
+
+    private func resetTarget(for channel: LocalChannel) {
+        targetError = nil
+        editingTarget = false
+        let hookToken = channel.hookToken
+        Task { await appModel.clearTarget(for: hookToken) }
+    }
+
+    @ViewBuilder
+    private func eventRow(_ event: LocalEvent, index: Int, now: Date) -> some View {
+        let expanded = expandedEventIDs.contains(event.id)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top, spacing: 0) {
+                // The row follows the tap resolver (docs/CONTRACT-RICH.md, section 3), not a fixed link.
+                Button {
+                    appModel.handleNotificationTap(event)
+                } label: {
+                    HStack(alignment: .top, spacing: 8) {
+                        NotiStatusDot(level: event.level, size: 6)
+                            .padding(.top, 5)
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                Text(event.title)
+                                    .font(.custom(NotiFonts.chakraPetchMedium, size: 13))
+                                    .foregroundStyle(NotiColor.textPrimary)
+                                    .lineLimit(1)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                                Text(NotiRelativeTimeFormatter.string(from: event.receivedAt, now: now))
+                                    .font(.custom(NotiFonts.jetBrainsMonoRegular, size: 10))
+                                    .foregroundStyle(NotiColor.textSecondary)
+                                    .fixedSize()
+                            }
+
+                            if let subtitle = event.subtitle {
+                                Text(subtitle)
+                                    .font(.custom(NotiFonts.jetBrainsMonoMedium, size: 10))
+                                    .foregroundStyle(NotiColor.textSecondary)
+                            }
+
+                            if !event.body.isEmpty {
+                                Text(event.body)
+                                    .font(.custom(NotiFonts.chakraPetchRegular, size: 12))
+                                    .foregroundStyle(NotiColor.textSecondary)
+                                    .lineLimit(2)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    }
+                    .padding(9)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.notiPress())
+                .accessibilityIdentifier("detail.event.\(index)")
+                .accessibilityHint(L10n.string("detail.openLink"))
+
+                Button {
+                    withAnimation(NotiMotion.swap(reduceMotion: reduceMotion)) {
+                        if expanded {
+                            expandedEventIDs.remove(event.id)
+                        } else {
+                            expandedEventIDs.insert(event.id)
+                        }
+                    }
+                } label: {
+                    Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(NotiColor.textPrimary)
+                        .frame(width: NotiMetrics.macHitTarget, height: NotiMetrics.macHitTarget)
+                }
+                .buttonStyle(.notiPress())
+                .accessibilityIdentifier("detail.event.expand.\(index)")
+                .accessibilityLabel(L10n.string(expanded ? "detail.history.collapse" : "detail.history.expand"))
+            }
+
+            if expanded {
+                // No image here: history keeps no image files (docs/CONTRACT-RICH.md, section 10).
+                NotiCardView(
+                    card: event.displayCard,
+                    level: event.level,
+                    sourceFallback: event.channelName,
+                    receivedAt: event.receivedAt,
+                    image: nil,
+                    style: .inline
+                )
+                .padding(.horizontal, 9)
+                .padding(.bottom, 9)
+                .transition(NotiMotion.contentSwap(reduceMotion: reduceMotion))
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .notiPanel()
     }
 
     // MARK: - Delete

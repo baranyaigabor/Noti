@@ -86,6 +86,8 @@ final class AppModel {
     @ObservationIgnored private var snoozeSequences: [String: Int] = [:]
     /// Channel to open once the store has loaded (notification tap during a cold start).
     @ObservationIgnored private var pendingNavigation: String?
+    /// Automatic Mac app match per channel name (nil = no match). Cleared on refresh.
+    @ObservationIgnored private var automaticTargetCache: [String: ChannelTarget?] = [:]
 
     private static let summaryWindow: TimeInterval = 24 * 60 * 60
     private static let eventLimit = 100
@@ -204,6 +206,7 @@ final class AppModel {
     /// Imports delivered notifications, reloads the store, prunes, then syncs with the server.
     /// Concurrent calls share one run.
     func refresh() async {
+        automaticTargetCache = [:]
         guard store != nil else { return }
         if let running = refreshTask {
             await running.value
@@ -674,16 +677,83 @@ final class AppModel {
 
     // MARK: Notification handling
 
-    /// Tap on a notification. Opens its http(s) URL, otherwise opens its channel.
+    /// Tap on a notification, or its Open action (docs/CONTRACT-RICH.md, section 3). Runs the resolver's steps
+    /// in order and stops at the first one that succeeds. The channel in Noti is always the last step.
     func handleNotificationTap(_ event: LocalEvent?) {
         guard let event else { return }
         // A tapped notification leaves Notification Center, so the import would miss it if the extension did not store it.
         Task { await handleForegroundNotification(event) }
-        if let url = event.url {
-            platform.open(url)
-            return
+        Task { await runTapSteps(for: event) }
+    }
+
+    private func runTapSteps(for event: LocalEvent) async {
+        let explicit = try? await store?.channel(event.hookToken)?.target
+        let context = TapContext(
+            messageURL: event.url,
+            openPath: event.openPath,
+            explicitTarget: explicit,
+            automaticTarget: explicit == nil ? automaticTarget(forChannelNamed: event.channelName) : nil
+        )
+        for step in ChannelTargetResolver.steps(for: context) {
+            switch step {
+            case .openURL(let url):
+                if await platform.open(url) { return }
+            case .openApp(let bundleID):
+                if await platform.openApp(bundleID: bundleID) { return }
+            case .showChannel:
+                openChannel(fromNotification: event.hookToken)
+                platform.showNotiChannel()
+                return
+            }
         }
-        openChannel(fromNotification: event.hookToken)
+    }
+
+    // MARK: Tap target
+
+    /// What "TAP OPENS" shows for a channel. `automatic` marks the Mac's name match, which the UI shows as AUTO.
+    enum TapOpens: Equatable, Sendable {
+        case target(ChannelTarget, automatic: Bool)
+        case notiChannel
+    }
+
+    func tapOpens(for channel: LocalChannel) -> TapOpens {
+        if let target = channel.target { return .target(target, automatic: false) }
+        if let automatic = automaticTarget(forChannelNamed: channel.name) { return .target(automatic, automatic: true) }
+        return .notiChannel
+    }
+
+    /// Sets where taps on the channel open. Stored on this device only (docs/CONTRACT-RICH.md, section 3).
+    func setTarget(_ target: ChannelTarget, for hookToken: String) async throws {
+        guard let store else { throw AppModelError.notConfigured }
+        try await store.setTarget(target, for: hookToken)
+        await reload()
+    }
+
+    /// Back to the default: the automatic Mac match, or the channel in Noti.
+    func clearTarget(for hookToken: String) async {
+        guard let store else { return }
+        do {
+            try await store.setTarget(nil, for: hookToken)
+            await reload()
+        } catch {
+            report(error)
+        }
+    }
+
+    /// Tries a target now, the way a tap would (the sheet's Test button). True when the system opened it.
+    func openTarget(_ target: ChannelTarget) async -> Bool {
+        switch target {
+        case .link(let url): return await platform.open(url)
+        case .app(let bundleID, _): return await platform.openApp(bundleID: bundleID)
+        }
+    }
+
+    /// Installed app lookup by channel name. Cached until the next refresh, because it reads the disk.
+    private func automaticTarget(forChannelNamed name: String) -> ChannelTarget? {
+        if let cached = automaticTargetCache[name] { return cached }
+        let found = platform.installedAppTarget(named: name)
+        automaticTargetCache[name] = found
+        return found
     }
 
     /// Opens a channel from a notification. If the store has not loaded yet, the channel opens after the
@@ -884,6 +954,25 @@ extension AppModel {
                 receivedAt: now.addingTimeInterval(-sample.minutesAgo * 60)
             )
             _ = try? await store.insert(event)
+        }
+
+        // Rich samples: one card per template (PreviewCards), and a link target on NodeStats for the "TAP OPENS" row.
+        for channel in PreviewCards.channels {
+            guard let url = URL(string: "https://preview.invalid/h/\(channel.hookToken)") else { continue }
+            let remote = RemoteChannel(
+                hookToken: channel.hookToken,
+                webhookURL: url,
+                name: channel.name,
+                snoozedUntil: nil,
+                createdAt: now.addingTimeInterval(-7_200)
+            )
+            try? await store.upsert(remote)
+        }
+        for event in PreviewCards.events(now: now) {
+            _ = try? await store.insert(event)
+        }
+        if let nodeStats = URL(string: "nodestats://") {
+            try? await store.setTarget(.link(nodeStats), for: "wh_preview_nodestats")
         }
         await reload()
     }

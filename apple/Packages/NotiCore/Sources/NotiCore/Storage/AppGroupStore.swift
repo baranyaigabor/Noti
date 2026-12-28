@@ -23,16 +23,24 @@ public enum AppGroupStoreError: Error, Equatable, Sendable {
 /// - `sync(remote:)` is authoritative for which channels exist. A channel missing from the server list is
 ///   removed together with its events. A deleted channel is not resurrected, because the server no longer lists it.
 public actor AppGroupStore {
-    static let currentSchemaVersion = 1
+    static let currentSchemaVersion = 2
     static let maxEventsPerChannel = 100
     static let retention: TimeInterval = 30 * 24 * 60 * 60
     static let databaseFileName = "noti.sqlite"
 
     private static let globalSnoozeKey = "global_snooze_until"
     private static let channelColumns =
-        "hook_token, name, webhook_url, snoozed_until, last_level, last_message, last_event_at, created_at"
+        "hook_token, name, webhook_url, snoozed_until, last_level, last_message, last_event_at, created_at, open_target"
     private static let eventColumns =
-        "id, hook_token, channel_name, level, title, body, url, received_at, is_read"
+        "id, hook_token, channel_name, level, title, body, url, received_at, is_read, subtitle, card, open_path"
+
+    /// Schema 2 is additive (docs/CONTRACT-RICH.md). Existing rows keep NULL in the new columns.
+    private static let schemaV2 = """
+        ALTER TABLE events ADD COLUMN subtitle TEXT;
+        ALTER TABLE events ADD COLUMN card TEXT;
+        ALTER TABLE events ADD COLUMN open_path TEXT;
+        ALTER TABLE channels ADD COLUMN open_target TEXT;
+        """
 
     private static let schemaV1 = """
         CREATE TABLE channels (
@@ -125,6 +133,15 @@ public actor AppGroupStore {
         }
     }
 
+    /// Sets or clears the channel's tap target. It stays on this device: `sync(remote:)` never changes it.
+    public func setTarget(_ target: ChannelTarget?, for hookToken: String) throws {
+        let json = try target.map { target -> SQLiteValue in
+            let data = try JSONEncoder().encode(target)
+            return .text(String(decoding: data, as: UTF8.self))
+        } ?? .null
+        try database.run("UPDATE channels SET open_target = ? WHERE hook_token = ?", [json, .text(hookToken)])
+    }
+
     public func setSnooze(_ until: Date?, for hookToken: String) throws {
         try database.run(
             "UPDATE channels SET snoozed_until = ? WHERE hook_token = ?",
@@ -150,7 +167,7 @@ public actor AppGroupStore {
             let inserted = try database.run(
                 """
                 INSERT INTO events (\(Self.eventColumns))
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(id) DO NOTHING
                 """,
                 Self.values(for: event)
@@ -165,7 +182,7 @@ public actor AppGroupStore {
                 """,
                 [
                     .text(event.level.rawValue),
-                    .text(event.body.isEmpty ? event.title : event.body),
+                    .text(event.headline),
                     receivedAt,
                     .text(event.hookToken),
                     receivedAt,
@@ -276,7 +293,7 @@ public actor AppGroupStore {
             UPDATE channels SET
               last_level = (SELECT level FROM events e WHERE e.hook_token = channels.hook_token
                             ORDER BY received_at DESC, id LIMIT 1),
-              last_message = (SELECT CASE WHEN body <> '' THEN body ELSE title END FROM events e
+              last_message = (SELECT CASE WHEN title = channel_name AND body <> '' THEN body ELSE title END FROM events e
                               WHERE e.hook_token = channels.hook_token ORDER BY received_at DESC, id LIMIT 1),
               last_event_at = (SELECT received_at FROM events e WHERE e.hook_token = channels.hook_token
                                ORDER BY received_at DESC, id LIMIT 1)
@@ -307,6 +324,9 @@ public actor AppGroupStore {
             if version < 1 {
                 try database.exec(schemaV1)
             }
+            if version < 2 {
+                try database.exec(schemaV2)
+            }
             try database.exec("PRAGMA user_version = \(currentSchemaVersion)")
         }
     }
@@ -336,7 +356,16 @@ public actor AppGroupStore {
             event.url.map { SQLiteValue.text($0.absoluteString) } ?? .null,
             .double(event.receivedAt.timeIntervalSince1970),
             .int(event.isRead ? 1 : 0),
+            event.subtitle.map { SQLiteValue.text($0) } ?? .null,
+            encodedCard(event.card),
+            event.openPath.map { SQLiteValue.text($0) } ?? .null,
         ]
+    }
+
+    /// The card as JSON text. Nil when there is none, or when it cannot be encoded (the event is still stored).
+    private static func encodedCard(_ card: NotiCard?) -> SQLiteValue {
+        guard let card, let data = try? JSONEncoder().encode(card) else { return .null }
+        return .text(String(decoding: data, as: UTF8.self))
     }
 
     private static func channel(from row: SQLiteDatabase.Row) throws -> LocalChannel {
@@ -356,8 +385,23 @@ public actor AppGroupStore {
             lastLevel: ChannelStatus(rawValue: row.text(4) ?? "") ?? .idle,
             lastMessage: row.text(5),
             lastEventAt: row.double(6).map { Date(timeIntervalSince1970: $0) },
-            createdAt: Date(timeIntervalSince1970: createdAt)
+            createdAt: Date(timeIntervalSince1970: createdAt),
+            target: decodedTarget(row.text(8))
         )
+    }
+
+    /// A target that does not decode, or whose link is refused now, reads as no target.
+    private static func decodedTarget(_ json: String?) -> ChannelTarget? {
+        guard let json, let data = json.data(using: .utf8),
+              let target = try? JSONDecoder().decode(ChannelTarget.self, from: data)
+        else { return nil }
+        if case .link(let url) = target, !ChannelTarget.isAllowedLink(url) { return nil }
+        return target
+    }
+
+    private static func decodedCard(_ json: String?) -> NotiCard? {
+        guard let json, let data = json.data(using: .utf8) else { return nil }
+        return try? JSONDecoder().decode(NotiCard.self, from: data)
     }
 
     private static func event(from row: SQLiteDatabase.Row) throws -> LocalEvent {
@@ -380,7 +424,10 @@ public actor AppGroupStore {
             body: body,
             url: row.text(6).flatMap { URL(string: $0) },
             receivedAt: Date(timeIntervalSince1970: receivedAt),
-            isRead: row.int(8) != 0
+            isRead: row.int(8) != 0,
+            subtitle: row.text(9),
+            card: decodedCard(row.text(10)),
+            openPath: row.text(11)
         )
     }
 }

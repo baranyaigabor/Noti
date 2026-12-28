@@ -11,6 +11,8 @@ public struct LocalChannel: Identifiable, Hashable, Codable, Sendable {
     public var lastMessage: String?
     public var lastEventAt: Date?
     public var createdAt: Date
+    /// Where a tap opens (docs/CONTRACT-RICH.md, section 3). Set on this device only; `sync(remote:)` keeps it.
+    public var target: ChannelTarget?
 
     public var id: String { hookToken }
 
@@ -22,7 +24,8 @@ public struct LocalChannel: Identifiable, Hashable, Codable, Sendable {
         lastLevel: ChannelStatus = .idle,
         lastMessage: String? = nil,
         lastEventAt: Date? = nil,
-        createdAt: Date = Date()
+        createdAt: Date = Date(),
+        target: ChannelTarget? = nil
     ) {
         self.hookToken = hookToken
         self.name = name
@@ -32,6 +35,7 @@ public struct LocalChannel: Identifiable, Hashable, Codable, Sendable {
         self.lastMessage = lastMessage
         self.lastEventAt = lastEventAt
         self.createdAt = createdAt
+        self.target = target
     }
 
     /// True while a channel snooze is in effect. The end instant itself is not snoozed.
