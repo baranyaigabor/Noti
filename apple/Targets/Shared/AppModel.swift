@@ -677,6 +677,8 @@ final class AppModel {
     /// Tap on a notification. Opens its http(s) URL, otherwise opens its channel.
     func handleNotificationTap(_ event: LocalEvent?) {
         guard let event else { return }
+        // A tapped notification leaves Notification Center, so the import would miss it if the extension did not store it.
+        Task { await handleForegroundNotification(event) }
         if let url = event.url {
             platform.open(url)
             return

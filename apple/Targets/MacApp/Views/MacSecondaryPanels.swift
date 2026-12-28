@@ -93,7 +93,10 @@ struct MacCreatePanel: View {
                 }
             }
         }
-        .onAppear {
+        // Not in onAppear: the field is not in the window yet then, and with full keyboard access the focus would go
+        // to the Back button, where typing a space closes this page.
+        .task {
+            try? await Task.sleep(for: .milliseconds(60))
             if createdChannel == nil {
                 isNameFocused = true
             }
@@ -476,7 +479,9 @@ struct MacPairPanel: View {
                 .padding(14)
             }
         }
-        .onAppear {
+        // Not in onAppear, for the same reason as in `MacCreatePanel`.
+        .task {
+            try? await Task.sleep(for: .milliseconds(60))
             isCodeFocused = true
         }
     }

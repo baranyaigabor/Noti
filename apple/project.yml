@@ -68,7 +68,7 @@ targets:
     sources:
       - path: Targets/NotificationService
         excludes:
-          - Info.plist
+          - "Info*.plist"
           - "*.entitlements"
     dependencies:
       - package: NotiCore
@@ -129,7 +129,7 @@ targets:
     sources:
       - path: Targets/NotificationService
         excludes:
-          - Info.plist
+          - "Info*.plist"
           - "*.entitlements"
     dependencies:
       - package: NotiCore
@@ -138,11 +138,13 @@ targets:
       base:
         PRODUCT_NAME: NotificationService-macOS
         PRODUCT_BUNDLE_IDENTIFIER: $(NOTI_MAC_EXTENSION_BUNDLE_ID)
-        INFOPLIST_FILE: Targets/NotificationService/Info.plist
+        # Its own Info.plist: without NSExtension.Subsystems, macOS starts the extension but never opens its session,
+        # and kills it after 2 s ("sluggish startup").
+        INFOPLIST_FILE: Targets/NotificationService/Info-macOS.plist
         CODE_SIGN_ENTITLEMENTS: Targets/NotificationService/NotificationService-macOS.entitlements
         ENABLE_HARDENED_RUNTIME: YES
         SKIP_INSTALL: YES
-        # The extension Info.plist is shared by all platforms and reads NOTI_APP_GROUP.
+        # Both extension Info.plist files read NOTI_APP_GROUP.
         NOTI_APP_GROUP: $(NOTI_MAC_APP_GROUP)
 
   NotiMacUITests:
@@ -192,7 +194,7 @@ targets:
     sources:
       - path: Targets/NotificationService
         excludes:
-          - Info.plist
+          - "Info*.plist"
           - "*.entitlements"
     dependencies:
       - package: NotiCore
