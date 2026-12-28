@@ -1,0 +1,9 @@
+// Copy this file to apple/Config.local.xcconfig (gitignored) and adjust it.
+// Keep only the values you want to override. The included file is read last, so it wins.
+//
+// Local development with a phone on the same Wi-Fi: run `npm run dev` in backend/
+// (wrangler dev listens on port 8787 by default), then use your Mac's LAN IP.
+// Find it with: ipconfig getifaddr en0
+// Plain http is allowed only for local network hosts (NSAllowsLocalNetworking).
+
+NOTI_API_BASE_URL = http:$(SLASH)$(SLASH)192.168.1.20:8787

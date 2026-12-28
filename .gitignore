@@ -1,0 +1,35 @@
+# Secrets and signing material (SPEC 1.2) - never commit
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+*.p8
+*.p12
+*.cer
+*.mobileprovision
+apple/Config.local.xcconfig
+
+# Node / Cloudflare
+node_modules/
+.wrangler/
+backend/.wrangler/
+backend/coverage/
+*.log
+npm-debug.log*
+
+# Xcode / Swift
+DerivedData/
+.build/
+.swiftpm/
+*.xcuserdata
+*.xcuserstate
+xcuserdata/
+*.xccheckout
+*.xcscmblueprint
+*.xcresult
+*.xcresultbundle
+apple/*.xcodeproj/
+apple/Packages/NotiCore/.build/
+apple/Packages/NotiCore/.swiftpm/
+
+# macOS
+.DS_Store

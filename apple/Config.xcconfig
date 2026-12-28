@@ -1,0 +1,33 @@
+// Noti: single home of bundle IDs, team, App Group, API base URL and versions (SPEC 9).
+// Read by project.yml (both configurations) and surfaced to the code through Info.plist keys
+// (NotiAPIBaseURL, NotiAppGroup, NotiAPNsEnvironment), read via NotiConfig.
+//
+// xcconfig gotcha: "//" starts a comment, even inside a value. Write URL slashes as
+// $(SLASH)$(SLASH) (see NOTI_API_BASE_URL).
+
+SLASH = /
+
+NOTI_TEAM_ID = 5M954A8QCJ
+NOTI_BUNDLE_ID = com.baranyaigabor.noti
+NOTI_EXTENSION_BUNDLE_ID = $(NOTI_BUNDLE_ID).NotificationService
+NOTI_APP_GROUP = group.com.baranyaigabor.noti.shared
+
+// Production backend. Placeholder until the Worker is deployed (see README).
+// Developers point their own build elsewhere in apple/Config.local.xcconfig (gitignored).
+NOTI_API_BASE_URL = https:$(SLASH)$(SLASH)noti-api.REPLACE-WITH-SUBDOMAIN.workers.dev
+
+// APNs environment per build configuration.
+// Debug builds talk to the sandbox, Release builds to production.
+NOTI_APS_ENVIRONMENT[config=Debug] = development
+NOTI_APS_ENVIRONMENT[config=Release] = production
+NOTI_APNS_ENVIRONMENT[config=Debug] = sandbox
+NOTI_APNS_ENVIRONMENT[config=Release] = production
+
+MARKETING_VERSION = 1.0.0
+CURRENT_PROJECT_VERSION = 1
+
+DEVELOPMENT_TEAM = $(NOTI_TEAM_ID)
+CODE_SIGN_STYLE = Automatic
+
+// Optional developer override. Must stay last so its values win.
+#include? "Config.local.xcconfig"
