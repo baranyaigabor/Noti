@@ -1,218 +1,106 @@
-# Noti
+![Noti — Self-hosted webhook push notifications for iPhone, Mac, and Apple Watch](docs/images/header.png)
 
-Minimalista webhook-értesítő iPhone-ra. Csatornát hozol létre, a kapott webhook linkre bármilyen szolgáltatás küldhet kérést, és a telefonodon push értesítés jelenik meg. Nincs regisztráció, nincs bejelentkezés, nincs külső push-szolgáltató.
+Noti turns incoming HTTP webhooks into structured push notifications on iPhone, Mac, and Apple Watch. You create a channel in the app, copy its webhook URL, and point any service or script at it.
 
-Részletes termékspecifikáció: [SPEC.md](SPEC.md). Modulhatárok és jogosultságok: [docs/CONTRACT.md](docs/CONTRACT.md).
+![Four real Noti notification cards rendered in SwiftUI: NodeStats CPU metric, Sentry error code frame, deploy progress steps, and custom backup key-value data](docs/images/cards-hero.png)
 
-## Követelmények
+## Send a notification
 
-- macOS, Xcode (iOS 17 SDK-val), `xcodebuild` a parancssorban
-- [Homebrew](https://brew.sh)
-- `brew install xcodegen librsvg` (az Xcode-projekt generálásához és az ikon rendereléséhez)
-- Node.js 20 vagy újabb, npm (backend)
-- Cloudflare-fiók (ingyenes csomag elegendő: Workers + D1)
-- Apple Developer Program tagság (APNs és App Group használatához, valódi eszközön)
-- iPhone iOS 17 vagy újabb, a Mac-kel azonos Wi-Fi hálózaton fejlesztéshez
-
-## Repó felépítése
-
-```
-backend/      Cloudflare Worker (TypeScript, Hono) + D1 séma
-apple/        XcodeGen projekt, iOS app, Notification Service Extension, NotiCore csomag
-assets/       Logó és ikon forrás SVG-k
-scripts/      generate-icons.sh (AppIcon PNG generálása)
-docs/         Modulhatárok (CONTRACT.md)
-SPEC.md       Termékspecifikáció (a forrás)
-```
-
-## 1. Backend beállítása
-
-Minden parancs a `backend/` mappából fut.
+Every channel has a unique URL at `https://<your-worker>/h/<hook_token>`. Send plain text, form data, a known service webhook, or JSON:
 
 ```bash
-cd backend
-npm install
-```
-
-### 1.1 D1 adatbázis létrehozása
-
-Egyszer kell megtenni:
-
-```bash
-npx wrangler d1 create noti
-```
-
-A parancs kiír egy `database_id` értéket. Ezt írd be a `backend/wrangler.toml` fájl `[[d1_databases]]` szakaszába, a jelenlegi nullás helyőrző helyére. A helyi fejlesztés a helyőrzővel is működik, az éles deployhoz viszont a valódi azonosító kell.
-
-### 1.2 Migrációk
-
-```bash
-npm run migrate:local    # helyi D1 (wrangler dev)
-npm run migrate:remote   # éles D1 (deploy előtt)
-```
-
-### 1.3 Titkok
-
-Négy érték kell. Ezek soha nem kerülnek a repóba.
-
-| Név | Jelentés |
-| :-- | :-- |
-| `APNS_KEY_P8` | Az Apple `.p8` kulcs tartalma (a `\n` sortöréseket is elfogadja) |
-| `APNS_KEY_ID` | A `.p8` kulcs 10 karakteres azonosítója (Key ID) |
-| `APNS_TEAM_ID` | Az Apple Team ID (10 karakter), ez: `5M954A8QCJ` |
-| `PUBLIC_BASE_URL` | A Worker nyilvános címe, pl. `https://noti-api.<alnev>.workers.dev` |
-
-**Helyi fejlesztés:** másold le a mintát, és töltsd ki:
-
-```bash
-cp .dev.vars.example .dev.vars   # a .dev.vars git-ignored, ne commitold
-```
-
-**Éles környezet:** a titkokat a Wrangler tárolja:
-
-```bash
-npx wrangler secret put APNS_KEY_P8
-npx wrangler secret put APNS_KEY_ID
-npx wrangler secret put APNS_TEAM_ID
-npx wrangler secret put PUBLIC_BASE_URL
-```
-
-Ha az APNs értékek hiányoznak, a webhook a kérésre akkor is `200 OK`-val válaszol, csak push nem megy ki (a backend ezt naplóba írja).
-
-### 1.4 Tesztek és típusellenőrzés
-
-```bash
-npm test
-npm run typecheck
-```
-
-### 1.5 Helyi futtatás és deploy
-
-```bash
-npm run dev       # wrangler dev, alapértelmezetten http://localhost:8787
-npm run deploy    # éles deploy a Cloudflare-re
-```
-
-**Push-teszt helyben (valódi APNs-szel):** a `wrangler dev` HTTP/1.1-et használ kifelé, az APNs viszont HTTP/2-t vár. Erre való a `dev:push`, ugyanazt a Worker-kódot futtatja helyi D1-gyel:
-
-```bash
-npm run dev:push -- --port 8787 --persist .wrangler/state/v3 \
-  --base-url http://192.168.1.20:8787 --key /path/to/AuthKey_<KEYID>.p8 --team-id <TEAM_ID>
-```
-
-A `--key` és `--team-id` opcionális (környezeti változóként: `APNS_KEY_FILE`, `APNS_TEAM_ID`). Kulcs nélkül a szerver ugyanúgy fut, csak a push-küldést hagyja ki, és naplózza. A kulcsot és a Team ID-t a script nem írja ki.
-
-**Eszközcsoport (Phase 3) végpontok:** mind `X-Device-Secret`-et kér. `POST /v1/sync/pair-code` 8 karakteres, 5 percig érvényes kódot ad (`XXXX-XXXX`). `POST /v1/sync/claim` egyszer használható: `{"code": "..."}` body, IP-nként percenként legfeljebb 10 próbálkozás. `GET /v1/sync/devices` a csoport eszközeit listázza, csak nyilvános azonosítóval. `DELETE /v1/sync/devices/:id` leválaszt egy eszközt. A csatornák a csoport minden eszközéhez tartoznak, a változásokról a többi eszköz csendes (`content-available`) push-t kap.
-
-Deploy előtt futtasd a `migrate:remote` parancsot, és ellenőrizd, hogy a `database_id` már a valódi érték.
-
-### 1.6 Webhook-üzenetek
-
-A csatorna webhook-címe `https://<worker>/h/<hook_token>`. Bármilyen formátum elfogadott (szöveg, JSON, form, üres kérés). A szolgáltatás felismeréséhez a kérés alakját nézzük; ismeretlen JSON-nál név + állapot alapján készül a cím (`backup ok`), a többi mező kártyán jelenik meg.
-
-Három példa (`WEBHOOK` a csatorna címe):
-
-```bash
-# 1. Sima szöveg: az első sor a cím (legfeljebb 80 karakter), a többi a szöveg
-curl -d "Deploy kész" "$WEBHOOK"
-
-# 2. Egyszerű JSON
 curl -H "Content-Type: application/json" \
-  -d '{"title":"Mentés","message":"Kész","level":"green"}' "$WEBHOOK"
-
-# 3. Saját kártya (a card mező a noti.card formátuma)
-curl -H "Content-Type: application/json" -d '{
-  "title": "Mentés",
-  "subtitle": "NAS · éjszakai",
-  "body": "Kész",
-  "level": "green",
-  "url": "https://nas.example/logs",
-  "open_path": "/jobs/12",
-  "card": {"template": "metric", "label": "SIZE", "value": "12.4 GB",
-           "fields": [{"k": "duration", "v": "5 min 18 s"}]}
-}' "$WEBHOOK"
+  -d '{
+    "title": "Backup finished",
+    "subtitle": "NAS · nightly",
+    "body": "Completed without errors",
+    "level": "green",
+    "card": {
+      "template": "metric",
+      "label": "SIZE",
+      "value": "12.4 GB",
+      "fields": [{"k": "duration", "v": "5 min 18 s"}]
+    }
+  }' \
+  "https://<your-worker>/h/<hook_token>"
 ```
 
-Felismert küldők:
+The endpoint returns `200 OK` immediately and dispatches the push in the background. On your devices, Noti renders a status-colored card with the metric, fields, and quick snooze actions; raw JSON is never shown.
 
-- NodeStats (régi és új alak): riasztás, helyreállás, offline; azonos szabály azonos értesítést cserél le
-- WideAwake: alacsony akkumulátor, túlmelegedés, Wi-Fi elvesztése, időzítő, teszt
-- Seerr / Overseerr / Jellyseerr: kérés, jóváhagyás, elérhető, elutasított, hiba, probléma-bejelentés
-- Uptime Kuma: leállás, helyreállás, függőben
-- GitHub: workflow_run, workflow_job (lépések), push, pull_request, issues, release
-- Stripe: fizetés, számla, visszatérítés, előfizetés (az összeg a pénznem szerinti egységben)
-- Sentry: hibariasztás, metrikariasztás
-- Alertmanager és Grafana (`alerts` tömb)
-- Home Assistant (`title`, `message`, `data.image`, `data.url`)
-- Discord webhook (`embeds`, `content`) és Slack webhook (`text`, `attachments`, `blocks`)
+## What it understands
 
-Biztonság: képet csak `https` címről veszünk át, linket csak `http(s)` sémával. Az azonosítók, tokenek és titkok nem jelennek meg. A szöveg nem kerül adatbázisba. Egy push legfeljebb 4096 bájt.
+The Worker inspects incoming payloads in order and maps them to one of ten card templates (`metric`, `status`, `progress`, `amount`, `message`, `error`, `image`, `media`, `data`, `text`). See [docs/CONTRACT-RICH.md](docs/CONTRACT-RICH.md) for the full payload schema.
 
-## 2. Apple Developer beállítás
+| Sender | Events recognised | Templates |
+| :--- | :--- | :--- |
+| Custom `card` JSON | Any script using the `noti.card` contract | All 10 templates |
+| NodeStats | Alerts, recovery, offline (collapses per rule) | `metric`, `status` |
+| WideAwake | Battery, thermal state, Wi-Fi loss, timer, test | `metric`, `status`, `text`, `data` |
+| Seerr / Overseerr / Jellyseerr | Requests, approvals, availability, issues | `media`, `message` |
+| Uptime Kuma | Down, up, pending | `status` |
+| GitHub | `workflow_run`, `workflow_job`, `push`, `pull_request`, `issues`, `release` | `progress`, `status`, `message`, `text`, `data` |
+| Stripe | Payments, invoices, refunds, subscriptions | `amount`, `data`, `text` |
+| Sentry | Error alerts with code frame, metric alerts | `error`, `status` |
+| Alertmanager / Grafana | `alerts` payloads | `status` |
+| Home Assistant | `title`, `message`, `data.image`, `data.url` | `image`, `message` |
+| Discord / Slack webhooks | `embeds`, `content`, `text`, `attachments`, `blocks` | `image`, `media`, `data`, `text` |
+| Any other payload | Unknown JSON, form data, or plain text | `data`, `text` |
 
-Ezeket a fiókodban kell létrehozni (developer.apple.com → Certificates, Identifiers & Profiles).
+## Apple apps
 
-1. **App Group:** `group.com.baranyaigabor.noti.shared` (Identifiers → App Groups).
-2. **App ID (app):** `com.baranyaigabor.noti`. Engedélyezd az **App Groups** és a **Push Notifications** képességet, és ha a portál felajánlja, a **Time Sensitive Notifications**-t is. Rendeld hozzá az App Groupot.
-3. **App ID (Notification Service Extension):** `com.baranyaigabor.noti.NotificationService`. Engedélyezd az **App Groups**-ot, és rendeld hozzá ugyanazt az App Groupot.
-4. **APNs kulcs:** Keys → új kulcs, pipáld be az **Apple Push Notifications service (APNs)**-t, majd töltsd le a `.p8` fájlt. **Csak egyszer tölthető le.** A Key ID-t írd fel, ez kell az `APNS_KEY_ID`-hez. A fájlt ne commitold (a `.gitignore` már kizárja a `*.p8`-at).
-5. **Team ID:** `5M954A8QCJ`. Ez az `apple/Config.xcconfig`-ban van beállítva.
+![Noti across iPhone, Mac, and Apple Watch showing real rendered notification cards](docs/images/devices.png)
 
-Az Xcode automatikus aláírást használ, a fenti azonosítókat a projekt az `apple/Config.xcconfig`-ból veszi.
+- **iPhone (iOS 17+):** Channel list with 24-hour red/yellow/green summary filters, expanded notification cards, per-channel and global snooze, configurable tap targets, and 8-character pairing code generation.
+- **Mac (macOS 14+):** Menu bar panel with channel list and history, expanded notification cards, automatic local app matching by channel name on tap, launch-at-login toggle, and device pairing via 8-character code.
+- **Apple Watch (watchOS 10+):** Automatic pairing from iPhone over WatchConnectivity, compact wrist notification cards, 24-hour status filters, and snooze controls.
 
-## 3. Xcode projekt és ikon
+## How it works
 
-```bash
-cd apple
-xcodegen generate                                  # létrehozza a Noti.xcodeproj-t (git-ignored)
-open Noti.xcodeproj
+![Architecture diagram: Webhook to Cloudflare Worker and D1 to Apple APNs to iPhone, Mac, and Apple Watch](docs/images/architecture.svg)
+
+Incoming requests hit `/h/:hook_token` on your Cloudflare Worker, which validates the token (`410 Gone` for deleted channels), enforces per-channel rate limits, returns `200 OK` immediately, and runs parsing plus direct HTTP/2 APNs delivery (`ES256` `.p8` JWT) inside `ctx.waitUntil()`. No third-party push relay is used.
+
+## Privacy
+
+- **No accounts:** Each device generates a local 64-character `device_secret` stored in Apple Keychain. Devices link through a single-use, 5-minute 8-character pairing code.
+- **Zero content retention:** Notification text and webhook payloads are never written to D1. Request bodies are capped at 16 KB, push payloads stay within 4096 bytes, and Worker observability logging is disabled in [backend/wrangler.toml](backend/wrangler.toml).
+- **Minimal server state:** D1 stores only device registrations, APNs tokens, channel names, hook tokens, snooze timestamps, and short-lived pairing codes.
+- **Local history:** The 24-hour summary and notification history stay in the local App Group container on each device.
+- **Safe links:** Only `https` image URLs and `http(s)` links are accepted from webhooks. Local app tap targets are chosen only on the device.
+
+## Self-hosting quick start
+
+Full setup instructions, including local LAN development and `dev:push`, are in [docs/SETUP.md](docs/SETUP.md) *(in Hungarian)*.
+
+1. **Cloudflare D1:** In your own Cloudflare account, run `cd backend && npm install && npx wrangler d1 create noti`, put the printed `database_id` into [backend/wrangler.toml](backend/wrangler.toml), and apply migrations with `npm run migrate:remote`.
+2. **Apple Developer:** In your own Apple Developer team, create the App Group, the App IDs for the apps and notification extensions, and an APNs `.p8` key (Key ID + Team ID).
+3. **Bundle IDs:** Update `NOTI_TEAM_ID`, `NOTI_BUNDLE_ID`, and `NOTI_APP_GROUP` in [apple/Config.xcconfig](apple/Config.xcconfig) to match your team and identifiers.
+4. **Deploy Worker:** Set `APNS_KEY_P8`, `APNS_KEY_ID`, `APNS_TEAM_ID`, and `PUBLIC_BASE_URL` via `npx wrangler secret put` in `backend/`, then run `npm run deploy`.
+5. **Point apps at your Worker:** Copy [apple/Config.local.xcconfig.example](apple/Config.local.xcconfig.example) to `apple/Config.local.xcconfig` (git-ignored) and set `NOTI_API_BASE_URL` to your Worker URL (write `//` as `$(SLASH)$(SLASH)`).
+6. **Build apps:** Run `cd apple && xcodegen generate`, open `Noti.xcodeproj`, and build `Noti-iOS`, `Noti-macOS`, or `Noti-watchOS`.
+
+## Repository layout
+
+```text
+backend/        Cloudflare Worker (TypeScript, Hono), D1 migrations, webhook recognisers
+apple/          XcodeGen project, Config.xcconfig, NotiCore Swift package, iOS/macOS/watchOS targets
+assets/         Source SVG icon and mark
+scripts/        AppIcon PNG generator (generate-icons.sh)
+docs/           Contracts, Hungarian setup guide (SETUP.md), README images
+SPEC.md         Product and brand specification (in Hungarian)
 ```
 
-Az AppIcon PNG-t a `scripts/generate-icons.sh` állítja elő az `assets/noti-icon.svg`-ből. A generált PNG a repóban van (`apple/Targets/iOSApp/Assets.xcassets/AppIcon.appiconset/AppIcon.png`). Újragenerálni csak a logó változásakor kell:
+## Tests
 
 ```bash
-./scripts/generate-icons.sh
-```
-
-## 4. Helyi fejlesztés telefonnal a LAN-on
-
-Éles backend helyett a saját géped Worker-ét használhatod, a telefon pedig ugyanazon a Wi-Fi-n érje el.
-
-1. Indítsd a backendet: `cd backend && npm run dev`. Ez alapértelmezetten a `localhost` címen figyel. Ha a telefon nem éri el, indítsd így: `npx wrangler dev --ip 0.0.0.0`.
-2. Keresd meg a Mac LAN-címét: `ipconfig getifaddr en0` (pl. `192.168.1.20`).
-3. A `backend/.dev.vars` fájlba add meg, hogy a Worker milyen címen érhető el a telefonnak, hogy a létrehozott webhook linkek használhatóak legyenek:
-   ```
-   PUBLIC_BASE_URL="http://192.168.1.20:8787"
-   ```
-4. Az `apple/` mappában hozd létre a helyi konfigurációt:
-   ```bash
-   cp Config.local.xcconfig.example Config.local.xcconfig   # git-ignored
-   ```
-   és állítsd be a `NOTI_API_BASE_URL` értékét ugyanerre a címre (`http://192.168.1.20:8787`). Az `#include?` miatt ez felülírja az éles címet, a fájl nem kerül a repóba.
-5. Futtasd `xcodegen generate` után az appot egy valódi iPhone-on. Első indításkor az iOS a helyi hálózat használatát kéri, engedélyezd.
-
-Megjegyzés: a push kézbesítést valódi eszközön ellenőrizd, a szimulátor viselkedése eltérhet. A helyi `wrangler dev` HTTP/1.1-gyel küld kifelé, az APNs viszont HTTP/2-t vár, ezért a valódi push teszthez a kitett (deployolt) Worker kell. Debug build a sandbox APNs környezetet használja, Release build a production-t.
-
-## 5. Tesztek
-
-```bash
-# Backend
+# Backend (Vitest + TypeScript)
 cd backend && npm test && npm run typecheck
 
-# NotiCore (Swift csomag)
+# Shared Swift package
 cd apple/Packages/NotiCore && swift test
 
-# iOS app és UI tesztek (szimulátor)
-cd apple && xcodegen generate
-xcodebuild -scheme Noti-iOS -destination 'platform=iOS Simulator,name=iPhone 16' test
+# Apple UI tests (generate Xcode project first: cd apple && xcodegen generate)
+xcodebuild -project apple/Noti.xcodeproj -scheme Noti-iOS -destination 'platform=iOS Simulator,name=iPhone 16' test
+xcodebuild -project apple/Noti.xcodeproj -scheme Noti-macOS -destination 'platform=macOS' test
+xcodebuild -project apple/Noti.xcodeproj -scheme Noti-watchOS -destination 'platform=watchOS Simulator,name=Apple Watch Series 10 (46mm)' test
 ```
-
-A szimulátor nevét a saját Xcode-od alapján válaszd (`xcrun simctl list devices available`).
-
-## 6. Adatvédelem
-
-- Nincs fiók: az eszköz egy helyben generált, 64 karakteres `device_secret` kulccsal azonosítja magát, ami a Keychainben van.
-- A backend nem menti el az értesítések szövegét. A kérés törzse legfeljebb 16 KB, az értesítésbe legfeljebb 2 KB kerül, és csak a push küldéséhez használja.
-- Az adatbázisban a következők vannak: eszköz-azonosító, APNs token, csatornanevek, webhook-azonosítók és a snooze-időpontok.
-- A 24 órás összesítő és az előzmények kizárólag a telefon App Group tárolójában vannak, a backend nem látja őket.
-- A platform-szintű naplózás beállítása a `backend/wrangler.toml` `[observability]` szakaszában van.
