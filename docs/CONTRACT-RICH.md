@@ -23,10 +23,10 @@ Goal: every incoming webhook becomes a readable notification with the right colo
 | `text` | string | message, synopsis, plain text |
 | `from` | string | sender of a message |
 | `bar` | `{value,min,max,limit?,unit?}` numbers, unit string | bar with a tick at `limit` |
-| `steps` | `{total,current,state:"failed"\|"running"\|"done",label?}` | segments, 1-based `current` |
+| `steps` | max 50, `{total,current,state:"failed"\|"running"\|"done",label?}` | segments, 1-based `current` |
 | `code` | `{lines:[{n?,t}],mark?,note?}` | max 5 lines, `mark` = line number of the failing one |
 | `image` | https URL | poster (`media`) or picture (`image`) |
-| `fields` | `[{k,v}]`, max 6 | upper case short labels, readable values |
+| `fields` | `[{k,v,at?}]`, max 6 | upper case short labels, readable values. `at` (unix seconds): the device shows this moment in its own time zone instead of `v` |
 | `open` | string, max 24 | button text: `Open run`; default `Open` |
 
 Every key except `template` is optional and is left out when the sender did not give the data. Nothing is invented.

@@ -441,7 +441,8 @@ describe('POST and GET /h/:hook_token', () => {
     expect(headers.get('apns-priority')).toBe('10');
     expect(headers.get('authorization')).toMatch(/^bearer [\w-]+\.[\w-]+\.[\w-]+$/);
     const payload = JSON.parse(String(init.body));
-    expect(payload.aps.alert).toEqual({ title: 'Deploy', body: 'done' });
+    // Contract change: every JSON event gets a subtitle, "<channel> · <state>".
+    expect(payload.aps.alert).toEqual({ title: 'Deploy', subtitle: 'Prod Szerver · Critical', body: 'done' });
     expect(payload.aps['interruption-level']).toBe('time-sensitive');
     expect(payload.noti).toMatchObject({
       hook_token: channel.hook_token,

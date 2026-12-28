@@ -65,9 +65,21 @@ describe('normalizeLevel', () => {
 });
 
 describe('parseWebhook: plain text', () => {
-  it('uses the channel name as title and the trimmed text as body', () => {
+  // Contract change (rich notifications): a single short line is the title; the body stays empty.
+  it('uses a single short line as the title, with no body', () => {
     const result = parseWebhook(input({ bodyText: '  disk full  ' }));
-    expect(result).toEqual({ title: 'Prod', body: 'disk full', level: 'green', url: null });
+    expect(result).toMatchObject({ title: 'disk full', body: '', level: 'green', url: null, card: { template: 'text' } });
+  });
+
+  it('takes the first line as title and the rest as body', () => {
+    const result = parseWebhook(input({ bodyText: 'Backup done\nsize 12 GB\nall files' }));
+    expect(result).toMatchObject({ title: 'Backup done', body: 'size 12 GB\nall files', card: { template: 'text', text: 'size 12 GB\nall files' } });
+  });
+
+  it('uses the channel name as title when the first line is longer than 80 characters', () => {
+    const long = 'x'.repeat(81);
+    const result = parseWebhook(input({ bodyText: `${long}\nrest` }));
+    expect(result).toMatchObject({ title: 'Prod', body: `${long}\nrest` });
   });
 
   it('reads ?title and ?level from the query', () => {
@@ -95,12 +107,12 @@ describe('parseWebhook: plain text', () => {
 
   it('treats unknown content types as text', () => {
     const result = parseWebhook(input({ contentType: 'text/html', bodyText: '<b>hi</b>' }));
-    expect(result.body).toBe('<b>hi</b>');
+    expect(result).toMatchObject({ title: '<b>hi</b>', body: '' });
   });
 
   it('treats a missing content type as text', () => {
     const result = parseWebhook(input({ contentType: null, bodyText: 'no type' }));
-    expect(result.body).toBe('no type');
+    expect(result).toMatchObject({ title: 'no type', body: '' });
   });
 });
 
@@ -108,7 +120,7 @@ describe('parseWebhook: GET and empty requests', () => {
   it('reads title, body and level from the query', () => {
     const query = new URLSearchParams('title=Cron&body=finished&level=red&url=https://a.test/x');
     const result = parseWebhook(input({ method: 'GET', contentType: null, bodyText: '', query }));
-    expect(result).toEqual({ title: 'Cron', body: 'finished', level: 'red', url: 'https://a.test/x' });
+    expect(result).toMatchObject({ title: 'Cron', body: 'finished', level: 'red', url: 'https://a.test/x' });
   });
 
   it('falls back to ?message and ?msg for the body', () => {
@@ -141,7 +153,7 @@ describe('parseWebhook: form-urlencoded', () => {
 
   it('keeps plain text sent by a bare `curl -d`', () => {
     const event = parseWebhook(input({ contentType: FORM, bodyText: 'Backup kész: 100% & rendben' }));
-    expect(event).toMatchObject({ title: 'Prod', body: 'Backup kész: 100% & rendben', level: 'green' });
+    expect(event).toMatchObject({ title: 'Backup kész: 100% & rendben', body: '', level: 'green' });
   });
 
   it('reads JSON sent by `curl -d` without a content type header', () => {
@@ -189,7 +201,7 @@ describe('parseWebhook: JSON standard fields', () => {
     const result = parseWebhook(
       input({ contentType: 'application/json', bodyText: '{"title": oops' }),
     );
-    expect(result).toMatchObject({ title: 'Prod', body: '{"title": oops' });
+    expect(result).toMatchObject({ title: '{"title": oops', body: '' });
   });
 
   it('keeps a valid http(s) url from the JSON', () => {
@@ -216,13 +228,13 @@ describe('parseWebhook: JSON standard fields', () => {
 });
 
 describe('parseWebhook: unknown JSON', () => {
-  it('summarises keys as "key: value" pairs, no throw on numeric codes', () => {
+  // Contract change: the generic reader names the event from `service` and humanises the other keys
+  // as fields (upper-case labels) instead of a "key: value" summary.
+  it('names the event from a name-like key and humanises the other keys', () => {
     const result = parseWebhook(json({ service: 'api', code: 500, ok: false, nested: { a: 1 } }));
-    expect(result.title).toBe('Prod');
+    expect(result.title).toBe('api');
     expect(result.level).toBe('green');
-    expect(result.body).toContain('service: api');
-    expect(result.body).toContain('code: 500');
-    expect(result.body).toContain('ok: false');
+    expect(result.card?.fields).toEqual(expect.arrayContaining([{ k: 'CODE', v: '500' }, { k: 'OK', v: 'no' }]));
     expect(result.body.length).toBeLessThanOrEqual(240);
   });
 
@@ -238,8 +250,10 @@ describe('parseWebhook: unknown JSON', () => {
     expect(result.body).toBe('upstream');
   });
 
-  it('summarises a JSON array and a JSON string without throwing', () => {
-    expect(parseWebhook(json([1, 2])).body).toBe('[1,2]');
+  it('reads a JSON array by its first object and never shows raw JSON', () => {
+    expect(parseWebhook(json([1, 2])).body).toBe('1, 2');
+    const list = parseWebhook(json([{ job: 'backup', status: 'failed', host: 'nas' }, { job: 'b' }]));
+    expect(list).toMatchObject({ title: 'backup failed', body: 'nas · 2 items', level: 'red' });
     expect(parseWebhook(json('hello')).body).toBe('hello');
   });
 });
@@ -249,30 +263,33 @@ describe('parseWebhook: provider detection', () => {
     const result = parseWebhook(
       json({ repository: { full_name: 'acme/api' }, head_commit: { message: 'fix: retry' } }),
     );
-    expect(result).toMatchObject({ title: 'acme/api', body: 'fix: retry', level: 'green' });
+    expect(result).toMatchObject({ title: 'Someone pushed 1 commit', body: 'fix: retry', level: 'green' });
   });
 
+  // Contract change: the title names the workflow and outcome; the body is the commit subject.
   it.each([
-    ['failure', 'red'],
-    ['timed_out', 'red'],
-    ['success', 'green'],
-  ])('GitHub workflow_run %s is %s', (conclusion, level) => {
+    ['failure', 'red', 'CI failed'],
+    ['timed_out', 'red', 'CI timed out'],
+    ['success', 'green', 'CI passed'],
+  ])('GitHub workflow_run %s is %s', (conclusion, level, title) => {
     const event = parseWebhook(
       json({ action: 'completed', repository: { full_name: 'a/b' }, workflow_run: { name: 'CI', status: 'completed', conclusion } }),
     );
-    expect(event).toMatchObject({ title: 'a/b', body: `CI: ${conclusion}`, level });
+    expect(event).toMatchObject({ title, level, subtitle: expect.stringMatching(/^GitHub · /) });
   });
 
-  it('GitHub pull request: uses the PR title', () => {
+  it('GitHub pull request: number, action and the PR title as body', () => {
     const result = parseWebhook(
-      json({ repository: { full_name: 'acme/api' }, pull_request: { title: 'Add X' } }),
+      json({ action: 'opened', repository: { full_name: 'acme/api' }, pull_request: { number: 7, title: 'Add X' } }),
     );
-    expect(result).toMatchObject({ title: 'acme/api', body: 'Add X' });
+    expect(result).toMatchObject({ title: 'PR #7 opened', body: 'Add X' });
   });
 
-  it('GitHub issue: uses the issue title', () => {
-    const result = parseWebhook(json({ repository: { full_name: 'acme/api' }, issue: { title: 'Bug' } }));
-    expect(result).toMatchObject({ title: 'acme/api', body: 'Bug' });
+  it('GitHub issue: number, action and the issue title as body', () => {
+    const result = parseWebhook(
+      json({ action: 'opened', repository: { full_name: 'acme/api' }, issue: { number: 5, title: 'Bug' } }),
+    );
+    expect(result).toMatchObject({ title: 'Issue #5 opened', body: 'Bug' });
   });
 
   it('Grafana alerting is red, ok is green', () => {
@@ -291,7 +308,7 @@ describe('parseWebhook: provider detection', () => {
   it('Uptime Kuma: heartbeat.status 0 is red, 1 green, 2 yellow', () => {
     const base = { monitor: { name: 'API' }, msg: 'timeout' };
     expect(parseWebhook(json({ ...base, heartbeat: { status: 0 } }))).toMatchObject({
-      title: 'API',
+      title: 'API is down',
       body: 'timeout',
       level: 'red',
     });

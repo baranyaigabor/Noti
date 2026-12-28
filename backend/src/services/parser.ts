@@ -1,12 +1,22 @@
+import { sanitizeCard, type Card } from './card';
+import { genericDraft, levelFromCandidates, standardDraft } from './generic';
+import { splitFirstLine } from './format';
+import { isObj, text, validHttpUrl, validOpenPath, type Obj } from './guards';
+import { classify, normalizeLevel, type Level } from './levels';
+import { RECOGNISERS } from './recognise';
+import type { Ctx, Draft } from './draft';
 import { truncateChars, truncateUtf8 } from './text';
 
-export type Level = 'red' | 'yellow' | 'green';
+export { normalizeLevel };
+export type { Level };
 
 export const DEFAULT_BODY = 'Webhook event received.';
 export const MAX_TITLE_CHARS = 120;
 export const MAX_TEXT_CHARS = 500;
 export const MAX_SUMMARY_CHARS = 240;
 export const MAX_JSON_BODY_BYTES = 2048;
+/** A first line up to this length is taken as the title of a plain text message. */
+export const MAX_TEXT_TITLE_CHARS = 80;
 
 export interface ParseInput {
   method: string;
@@ -18,187 +28,21 @@ export interface ParseInput {
 
 export interface ParsedEvent {
   title: string;
+  subtitle: string | null;
   body: string;
   level: Level;
   url: string | null;
-}
-
-interface Draft {
-  title: string | null;
-  body: string | null;
-  level: Level | null;
-  url: string | null;
-}
-
-type Obj = Record<string, unknown>;
-
-const RED_WORDS = new Set([
-  'red', 'error', 'err', 'critical', 'crit', 'fatal', 'alert', 'firing', 'alerting', 'down', 'fail', 'failed',
-]);
-const YELLOW_WORDS = new Set(['yellow', 'warn', 'warning', 'degraded', 'pending']);
-const GITHUB_FAILED_CONCLUSIONS = new Set(['failure', 'timed_out', 'startup_failure']);
-const GREEN_WORDS = new Set(['green', 'ok', 'info', 'success', 'resolved', 'up']);
-
-/** Known keyword -> level, or null when the word is not recognised. Never throws. */
-function classify(raw: unknown): Level | null {
-  if (typeof raw !== 'string') return null;
-  const word = raw.trim().toLowerCase();
-  if (RED_WORDS.has(word)) return 'red';
-  if (YELLOW_WORDS.has(word)) return 'yellow';
-  if (GREEN_WORDS.has(word)) return 'green';
-  return null;
-}
-
-/** Anything unrecognised, missing or non-string is green. */
-export function normalizeLevel(raw: unknown): Level {
-  return classify(raw) ?? 'green';
-}
-
-function isObj(value: unknown): value is Obj {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function nested(obj: Obj, key: string): Obj | null {
-  const value = obj[key];
-  return isObj(value) ? value : null;
-}
-
-function text(value: unknown): string | null {
-  if (typeof value !== 'string') return null;
-  const trimmed = value.trim();
-  return trimmed === '' ? null : trimmed;
-}
-
-function firstText(obj: Obj, keys: readonly string[]): string | null {
-  for (const key of keys) {
-    const value = text(obj[key]);
-    if (value !== null) return value;
-  }
-  return null;
+  openPath: string | null;
+  card: Card | null;
+  incidentKey: string | null;
 }
 
 function firstParam(params: URLSearchParams, keys: readonly string[]): string | null {
   for (const key of keys) {
-    const value = text(params.get(key));
+    const value = text(params.get(key), 2000);
     if (value !== null) return value;
   }
   return null;
-}
-
-/** Only http(s) URLs survive. Anything else (javascript:, file:, garbage) is dropped. */
-function validUrl(raw: string | null): string | null {
-  const trimmed = raw?.trim() ?? '';
-  if (trimmed === '' || trimmed.length > 2000) return null;
-  try {
-    const url = new URL(trimmed);
-    return url.protocol === 'http:' || url.protocol === 'https:' ? trimmed : null;
-  } catch {
-    return null;
-  }
-}
-
-/** Uptime Kuma heartbeat.status: 0 = down (red), 1 = up (green), 2 = pending (yellow), other numbers = green. */
-function uptimeLevel(status: unknown): Level | null {
-  let numeric: number | null = null;
-  if (typeof status === 'number') numeric = status;
-  else if (typeof status === 'string' && /^\d+$/.test(status.trim())) numeric = Number(status.trim());
-  if (numeric === null || !Number.isFinite(numeric)) return null;
-  if (numeric === 0) return 'red';
-  if (numeric === 2) return 'yellow';
-  return 'green';
-}
-
-function scalar(value: unknown): string {
-  if (typeof value === 'string') return truncateChars(value, 80);
-  if (value === null || typeof value !== 'object') return String(value);
-  return truncateChars(JSON.stringify(value) ?? '', 80);
-}
-
-/** Readable "key: value" summary for unknown JSON. */
-function summarize(value: unknown): string {
-  if (isObj(value)) {
-    const parts = Object.entries(value).map(([key, item]) => `${key}: ${scalar(item)}`);
-    return truncateChars(parts.join(', '), MAX_SUMMARY_CHARS);
-  }
-  const plain = typeof value === 'string' ? value : (JSON.stringify(value) ?? String(value));
-  return truncateChars(plain, MAX_SUMMARY_CHARS);
-}
-
-function levelFromCandidates(obj: Obj): Level {
-  for (const key of ['level', 'severity', 'status', 'state'] as const) {
-    const level = classify(obj[key]);
-    if (level !== null) return level;
-  }
-  return 'green';
-}
-
-function fromJsonObject(obj: Obj): Draft {
-  let level: Level | null = null;
-  let title: string | null = null;
-  let body: string | null = null;
-
-  const heartbeat = nested(obj, 'heartbeat');
-  const uptime = heartbeat ? uptimeLevel(heartbeat.status) : null;
-  const repository = nested(obj, 'repository');
-  const fullName = repository ? text(repository.full_name) : null;
-
-  if (uptime !== null) {
-    level = uptime;
-    title = text(nested(obj, 'monitor')?.name);
-    body = text(obj.msg);
-  } else if (fullName !== null) {
-    title = fullName;
-    const run = nested(obj, 'workflow_run');
-    if (run !== null) {
-      level = GITHUB_FAILED_CONCLUSIONS.has(text(run.conclusion) ?? '') ? 'red' : 'green';
-      body = [text(run.name), text(run.conclusion) ?? text(run.status)].filter((part) => part !== null).join(': ') || null;
-    }
-    body ??=
-      text(nested(obj, 'head_commit')?.message) ??
-      text(nested(obj, 'pull_request')?.title) ??
-      text(nested(obj, 'issue')?.title);
-  }
-
-  title ??= firstText(obj, ['title', 'subject', 'event']);
-  body ??= firstText(obj, ['body', 'message', 'text', 'content', 'description', 'msg']);
-  if (body === null) body = summarize(obj);
-
-  return {
-    title,
-    body,
-    level: level ?? levelFromCandidates(obj),
-    url: validUrl(firstText(obj, ['url', 'link', 'click_url'])),
-  };
-}
-
-function fromTextBody(input: ParseInput): Draft {
-  const trimmed = input.bodyText.trim();
-  const body =
-    trimmed !== ''
-      ? truncateChars(trimmed, MAX_TEXT_CHARS)
-      : (firstParam(input.query, ['body', 'message', 'msg']) ?? DEFAULT_BODY);
-  return { title: firstParam(input.query, ['title']), body, level: null, url: null };
-}
-
-const FORM_KEYS = ['title', 'subject', 'body', 'message', 'text', 'msg', 'level', 'url'] as const;
-
-/**
- * `curl -d "..."` labels any body as form data. Without a known field it is not a real form:
- * read it as JSON when it is a JSON object, otherwise as plain text, so the message is never lost.
- */
-function fromForm(input: ParseInput): Draft {
-  const params = new URLSearchParams(input.bodyText);
-  if (!FORM_KEYS.some((key) => params.has(key))) {
-    const parsed = parseJson(input.bodyText);
-    return parsed.ok && isObj(parsed.value) ? fromJsonObject(parsed.value) : fromTextBody(input);
-  }
-  const body = firstParam(params, ['body', 'message', 'text', 'msg']);
-  return {
-    title: firstParam(params, ['title', 'subject']),
-    body: body === null ? DEFAULT_BODY : truncateChars(body, MAX_TEXT_CHARS),
-    level: classify(params.get('level')),
-    url: validUrl(params.get('url')),
-  };
 }
 
 function mediaType(contentType: string | null): string {
@@ -213,13 +57,94 @@ function parseJson(bodyText: string): { ok: true; value: unknown } | { ok: false
   }
 }
 
+/** A top-level JSON value that is not an object. A list is read by its first object. Raw JSON is never shown. */
+function fromJsonValue(value: unknown, ctx: Ctx): Draft {
+  if (Array.isArray(value)) {
+    const first: unknown = value.find(isObj);
+    if (isObj(first)) {
+      const draft = fromJsonObject(first, ctx);
+      const more = value.length > 1 ? `${value.length} items` : null;
+      return more === null ? draft : { ...draft, body: [draft.body, more].filter(Boolean).join(' · ') };
+    }
+    const plain = value.filter((item) => typeof item === 'string' || typeof item === 'number').slice(0, 10);
+    const body = plain.length > 0 ? truncateChars(plain.join(', '), MAX_SUMMARY_CHARS) : null;
+    return { title: null, body, level: null, card: null };
+  }
+  return { title: null, body: value === null ? null : truncateChars(String(value), MAX_SUMMARY_CHARS), level: null, card: null };
+}
+
+function textCard(body: string | null): Card {
+  return body === null ? { template: 'text' } : { template: 'text', text: body };
+}
+
 /**
- * Turns any inbound webhook into a title, body, level and optional url.
- * Never throws: unknown shapes fall back to a summary, invalid JSON to text.
+ * Plain text: the first line is the title when it is at most 80 characters and the rest the body.
+ * A single short line is only a title. `?title=` takes the title, so the whole text becomes the body.
  */
-export function parseWebhook(input: ParseInput): ParsedEvent {
+function textDraft(input: ParseInput): Draft {
+  const trimmed = input.bodyText.trim();
+  if (trimmed === '') {
+    return { title: null, body: firstParam(input.query, ['body', 'message', 'msg']) ?? DEFAULT_BODY, level: null, card: textCard(null) };
+  }
+  if (firstParam(input.query, ['title']) !== null) {
+    const body = truncateChars(trimmed, MAX_TEXT_CHARS);
+    return { title: null, body, level: null, card: textCard(body) };
+  }
+  const { first, rest } = splitFirstLine(trimmed);
+  if (first !== '' && first.length <= MAX_TEXT_TITLE_CHARS) {
+    const body = rest === '' ? null : truncateChars(rest, MAX_TEXT_CHARS);
+    return { title: first, body: body ?? '', level: null, card: textCard(body) };
+  }
+  const body = truncateChars(trimmed, MAX_TEXT_CHARS);
+  return { title: null, body, level: null, card: textCard(body) };
+}
+
+const FORM_KEYS = ['title', 'subject', 'body', 'message', 'text', 'msg', 'level', 'url'] as const;
+
+/**
+ * `curl -d "..."` labels any body as form data. Without a known field it is not a real form:
+ * read it as JSON when it is a JSON object, otherwise as plain text, so the message is never lost.
+ */
+function fromForm(input: ParseInput, ctx: Ctx): Draft {
+  const params = new URLSearchParams(input.bodyText);
+  if (!FORM_KEYS.some((key) => params.has(key))) {
+    const parsed = parseJson(input.bodyText);
+    return parsed.ok && isObj(parsed.value) ? fromJsonObject(parsed.value, ctx) : textDraft(input);
+  }
+  const body = firstParam(params, ['body', 'message', 'text', 'msg']);
+  const bodyText = body === null ? DEFAULT_BODY : truncateChars(body, MAX_TEXT_CHARS);
+  return {
+    title: firstParam(params, ['title', 'subject']),
+    body: bodyText,
+    level: classify(params.get('level')),
+    url: validHttpUrl(params.get('url')),
+    card: textCard(bodyText),
+  };
+}
+
+/** The sender recognisers first, then the generic reader. Every recogniser is isolated: a throw means "not mine". */
+function fromJsonObject(obj: Obj, ctx: Ctx): Draft {
+  for (const recognise of RECOGNISERS) {
+    let draft: Draft | null = null;
+    try {
+      draft = recognise(obj, ctx);
+    } catch {
+      draft = null;
+    }
+    if (draft !== null) {
+      return {
+        ...draft,
+        level: draft.level ?? levelFromCandidates(obj),
+        url: draft.url ?? standardDraft(obj).url,
+      };
+    }
+  }
+  return genericDraft(obj, ctx);
+}
+
+function parseUnchecked(input: ParseInput): ParsedEvent {
+  const ctx: Ctx = { channelName: input.channelName };
   const queryLevel = firstParam(input.query, ['level']);
-  const queryUrl = validUrl(input.query.get('url'));
   const media = mediaType(input.contentType);
   const hasBody = input.bodyText.trim() !== '';
 
@@ -227,22 +152,52 @@ export function parseWebhook(input: ParseInput): ParsedEvent {
   if ((media === 'application/json' || media.endsWith('+json')) && hasBody) {
     const parsed = parseJson(input.bodyText);
     if (parsed.ok && isObj(parsed.value)) {
-      draft = fromJsonObject(parsed.value);
+      draft = fromJsonObject(parsed.value, ctx);
     } else if (parsed.ok) {
-      draft = { title: null, body: summarize(parsed.value), level: null, url: null };
+      draft = fromJsonValue(parsed.value, ctx);
     } else {
-      draft = fromTextBody(input);
+      draft = textDraft(input);
     }
   } else if (media === 'application/x-www-form-urlencoded' && hasBody) {
-    draft = fromForm(input);
+    draft = fromForm(input, ctx);
   } else {
-    draft = fromTextBody(input);
+    draft = textDraft(input);
   }
 
+  // `?title=` and `?level=` keep their existing precedence: the title is a fallback for the payload's
+  // own title, the level always wins when given. The link stays the payload's own when it has one.
+  const title = draft.title ?? firstParam(input.query, ['title']) ?? input.channelName;
+  const body = draft.body ?? (draft.title === null ? DEFAULT_BODY : '');
+  const card = draft.card === undefined || draft.card === null ? null : sanitizeCard(draft.card);
   return {
-    title: truncateChars(draft.title ?? firstParam(input.query, ['title']) ?? input.channelName, MAX_TITLE_CHARS),
-    body: truncateUtf8(draft.body ?? DEFAULT_BODY, MAX_JSON_BODY_BYTES) || DEFAULT_BODY,
+    title: truncateChars(title, MAX_TITLE_CHARS),
+    subtitle: draft.subtitle === undefined || draft.subtitle === null ? null : (text(draft.subtitle, 120) ?? null),
+    body: truncateUtf8(body, MAX_JSON_BODY_BYTES),
     level: queryLevel !== null ? normalizeLevel(queryLevel) : (draft.level ?? 'green'),
-    url: draft.url ?? queryUrl,
+    url: draft.url ?? validHttpUrl(input.query.get('url')),
+    openPath: draft.openPath === undefined || draft.openPath === null ? null : validOpenPath(draft.openPath),
+    card,
+    incidentKey: draft.incidentKey === undefined || draft.incidentKey === null ? null : (text(draft.incidentKey, 200) ?? null),
   };
+}
+
+/**
+ * Turns any inbound webhook into a title, subtitle, body, level and optional link, plus a card when
+ * the sender is known. Never throws: any failure falls back to the channel name and a default body.
+ */
+export function parseWebhook(input: ParseInput): ParsedEvent {
+  try {
+    return parseUnchecked(input);
+  } catch {
+    return {
+      title: truncateChars(input.channelName, MAX_TITLE_CHARS),
+      subtitle: null,
+      body: DEFAULT_BODY,
+      level: 'green',
+      url: null,
+      openPath: null,
+      card: null,
+      incidentKey: null,
+    };
+  }
 }

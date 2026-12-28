@@ -50,6 +50,8 @@ describe('buildApnsPayload', () => {
       'mutable-content': 1,
       category: 'NOTI_ALERT',
       'interruption-level': 'active',
+      // Contract change: thread-id is the hook token (one stack per channel).
+      'thread-id': `wh_${'a'.repeat(64)}`,
     });
     expect(payload.noti).toEqual({
       event_id: '6f1c2b7e-0000-4000-8000-000000000000',

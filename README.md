@@ -106,6 +106,48 @@ A `--key` és `--team-id` opcionális (környezeti változóként: `APNS_KEY_FIL
 
 Deploy előtt futtasd a `migrate:remote` parancsot, és ellenőrizd, hogy a `database_id` már a valódi érték.
 
+### 1.6 Webhook-üzenetek
+
+A csatorna webhook-címe `https://<worker>/h/<hook_token>`. Bármilyen formátum elfogadott (szöveg, JSON, form, üres kérés). A szolgáltatás felismeréséhez a kérés alakját nézzük; ismeretlen JSON-nál név + állapot alapján készül a cím (`backup ok`), a többi mező kártyán jelenik meg.
+
+Három példa (`WEBHOOK` a csatorna címe):
+
+```bash
+# 1. Sima szöveg: az első sor a cím (legfeljebb 80 karakter), a többi a szöveg
+curl -d "Deploy kész" "$WEBHOOK"
+
+# 2. Egyszerű JSON
+curl -H "Content-Type: application/json" \
+  -d '{"title":"Mentés","message":"Kész","level":"green"}' "$WEBHOOK"
+
+# 3. Saját kártya (a card mező a noti.card formátuma)
+curl -H "Content-Type: application/json" -d '{
+  "title": "Mentés",
+  "subtitle": "NAS · éjszakai",
+  "body": "Kész",
+  "level": "green",
+  "url": "https://nas.example/logs",
+  "open_path": "/jobs/12",
+  "card": {"template": "metric", "label": "SIZE", "value": "12.4 GB",
+           "fields": [{"k": "duration", "v": "5 min 18 s"}]}
+}' "$WEBHOOK"
+```
+
+Felismert küldők:
+
+- NodeStats (régi és új alak): riasztás, helyreállás, offline; azonos szabály azonos értesítést cserél le
+- WideAwake: alacsony akkumulátor, túlmelegedés, Wi-Fi elvesztése, időzítő, teszt
+- Seerr / Overseerr / Jellyseerr: kérés, jóváhagyás, elérhető, elutasított, hiba, probléma-bejelentés
+- Uptime Kuma: leállás, helyreállás, függőben
+- GitHub: workflow_run, workflow_job (lépések), push, pull_request, issues, release
+- Stripe: fizetés, számla, visszatérítés, előfizetés (az összeg a pénznem szerinti egységben)
+- Sentry: hibariasztás, metrikariasztás
+- Alertmanager és Grafana (`alerts` tömb)
+- Home Assistant (`title`, `message`, `data.image`, `data.url`)
+- Discord webhook (`embeds`, `content`) és Slack webhook (`text`, `attachments`, `blocks`)
+
+Biztonság: képet csak `https` címről veszünk át, linket csak `http(s)` sémával. Az azonosítók, tokenek és titkok nem jelennek meg. A szöveg nem kerül adatbázisba. Egy push legfeljebb 4096 bájt.
+
 ## 2. Apple Developer beállítás
 
 Ezeket a fiókodban kell létrehozni (developer.apple.com → Certificates, Identifiers & Profiles).

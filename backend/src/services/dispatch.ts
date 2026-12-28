@@ -1,6 +1,7 @@
 import type { AppEnv, ApnsEnvironment } from '../types';
 import { log, maskHookToken } from './log';
 import type { ParsedEvent } from './parser';
+import { collapseIdFor } from './incident';
 import { buildApnsPayload } from './payload';
 import { sendToDevices, type PushTarget } from './push';
 
@@ -48,20 +49,27 @@ export async function dispatchEvent(env: AppEnv, input: DispatchInput, nowSec: n
   const eventId = crypto.randomUUID();
   const payload = buildApnsPayload({
     title: input.event.title,
+    subtitle: input.event.subtitle,
     body: input.event.body,
     channelName: input.channelName,
     level: input.event.level,
     url: input.event.url,
+    openPath: input.event.openPath,
+    card: input.event.card,
     hookToken: input.hookToken,
     eventId,
     sentAt: nowSec,
   });
+  // Same incident (rule, monitor, request, workflow): one collapse id, so "recovered" replaces "triggered".
+  // Other events collapse on their own event id, as before.
+  const collapseId =
+    input.event.incidentKey === null ? eventId : await collapseIdFor(input.hookToken, input.event.incidentKey);
   const targets: PushTarget[] = rows.results.map((r) => ({
     deviceSecret: r.device_secret,
     apnsToken: r.apns_token,
     apnsEnv: r.apns_env,
     bundleId: r.bundle_id,
   }));
-  const addressed = await sendToDevices(env, targets, { payload, pushType: 'alert', priority: 10, collapseId: eventId }, nowSec);
+  const addressed = await sendToDevices(env, targets, { payload, pushType: 'alert', priority: 10, collapseId }, nowSec);
   if (addressed > 0) log.info('push_dispatched', { devices: addressed, hook: masked });
 }
