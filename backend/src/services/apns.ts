@@ -105,23 +105,35 @@ async function readReason(response: Response): Promise<string | undefined> {
   }
 }
 
-/** One HTTP/2 request to APNs for one device. Headers follow SPEC 4.5. */
-export async function sendApnsPush(args: {
+/** Phase 3 sync push: no alert, the client refreshes from the server when it wakes. */
+export const SILENT_PUSH_PAYLOAD = JSON.stringify({ aps: { 'content-available': 1 }, noti_sync: 1 });
+
+export interface ApnsPushArgs {
   jwt: string;
   token: string;
   environment: ApnsEnvironment;
   bundleId: string;
   payload: string;
-}): Promise<ApnsSendResult> {
+  /** Default alert. Silent sync pushes use background with priority 5. */
+  pushType?: 'alert' | 'background';
+  priority?: 10 | 5;
+  /** Same value for every device of one event, so one event shows up once per device (see the README). */
+  collapseId?: string;
+}
+
+/** One HTTP/2 request to APNs for one device. Headers follow SPEC 4.5 and the Phase 3 push rules. */
+export async function sendApnsPush(args: ApnsPushArgs): Promise<ApnsSendResult> {
+  const headers: Record<string, string> = {
+    authorization: `bearer ${args.jwt}`,
+    'apns-topic': args.bundleId,
+    'apns-push-type': args.pushType ?? 'alert',
+    'apns-priority': String(args.priority ?? 10),
+    'content-type': 'application/json',
+  };
+  if (args.collapseId !== undefined) headers['apns-collapse-id'] = args.collapseId;
   const response = await fetch(`https://${apnsHost(args.environment)}/3/device/${args.token}`, {
     method: 'POST',
-    headers: {
-      authorization: `bearer ${args.jwt}`,
-      'apns-topic': args.bundleId,
-      'apns-push-type': 'alert',
-      'apns-priority': '10',
-      'content-type': 'application/json',
-    },
+    headers,
     body: args.payload,
   });
   if (response.ok) return { status: response.status, reason: undefined };

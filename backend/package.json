@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "scripts": {
     "dev": "wrangler dev",
+    "dev:push": "node scripts/dev-push.mjs",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "types": "wrangler types",

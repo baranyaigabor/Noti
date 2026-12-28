@@ -93,6 +93,17 @@ npm run dev       # wrangler dev, alapértelmezetten http://localhost:8787
 npm run deploy    # éles deploy a Cloudflare-re
 ```
 
+**Push-teszt helyben (valódi APNs-szel):** a `wrangler dev` HTTP/1.1-et használ kifelé, az APNs viszont HTTP/2-t vár. Erre való a `dev:push`, ugyanazt a Worker-kódot futtatja helyi D1-gyel:
+
+```bash
+npm run dev:push -- --port 8787 --persist .wrangler/state/v3 \
+  --base-url http://192.168.1.20:8787 --key /path/to/AuthKey_<KEYID>.p8 --team-id <TEAM_ID>
+```
+
+A `--key` és `--team-id` opcionális (környezeti változóként: `APNS_KEY_FILE`, `APNS_TEAM_ID`). Kulcs nélkül a szerver ugyanúgy fut, csak a push-küldést hagyja ki, és naplózza. A kulcsot és a Team ID-t a script nem írja ki.
+
+**Eszközcsoport (Phase 3) végpontok:** mind `X-Device-Secret`-et kér. `POST /v1/sync/pair-code` 8 karakteres, 5 percig érvényes kódot ad (`XXXX-XXXX`). `POST /v1/sync/claim` egyszer használható: `{"code": "..."}` body, IP-nként percenként legfeljebb 10 próbálkozás. `GET /v1/sync/devices` a csoport eszközeit listázza, csak nyilvános azonosítóval. `DELETE /v1/sync/devices/:id` leválaszt egy eszközt. A csatornák a csoport minden eszközéhez tartoznak, a változásokról a többi eszköz csendes (`content-available`) push-t kap.
+
 Deploy előtt futtasd a `migrate:remote` parancsot, és ellenőrizd, hogy a `database_id` már a valódi érték.
 
 ## 2. Apple Developer beállítás

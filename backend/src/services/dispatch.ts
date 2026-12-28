@@ -1,8 +1,8 @@
 import type { AppEnv, ApnsEnvironment } from '../types';
-import { buildApnsJwt, isDeadToken, loadApnsConfig, resetJwtCache, sendApnsPush, type ApnsConfig } from './apns';
 import { log, maskHookToken } from './log';
 import type { ParsedEvent } from './parser';
 import { buildApnsPayload } from './payload';
+import { sendToDevices, type PushTarget } from './push';
 
 export interface DispatchInput {
   hookToken: string;
@@ -20,7 +20,8 @@ interface DeviceRow {
 
 /**
  * Runs inside ctx.waitUntil(). The caller has already answered 200.
- * Devices are isolated: one failure never stops the others.
+ * Devices are isolated: one failure never stops the others. Every device of one event gets the same
+ * event id, which is also the apns-collapse-id.
  */
 export async function dispatchEvent(env: AppEnv, input: DispatchInput, nowSec: number): Promise<void> {
   const masked = maskHookToken(input.hookToken);
@@ -44,13 +45,7 @@ export async function dispatchEvent(env: AppEnv, input: DispatchInput, nowSec: n
     return;
   }
 
-  const configResult = loadApnsConfig(env);
-  if (!configResult.ok) {
-    log.warn('apns_not_configured', { missing: configResult.missing.join(','), hook: masked });
-    return;
-  }
-  const config: ApnsConfig = configResult.config;
-
+  const eventId = crypto.randomUUID();
   const payload = buildApnsPayload({
     title: input.event.title,
     body: input.event.body,
@@ -58,46 +53,15 @@ export async function dispatchEvent(env: AppEnv, input: DispatchInput, nowSec: n
     level: input.event.level,
     url: input.event.url,
     hookToken: input.hookToken,
-    eventId: crypto.randomUUID(),
+    eventId,
     sentAt: nowSec,
   });
-  const jwt = await buildApnsJwt(config, nowSec);
-
-  const results = await Promise.allSettled(
-    rows.results.map((device) => deliver(env, device, payload, jwt, nowSec)),
-  );
-  const failed = results.filter((r) => r.status === 'rejected').length;
-  log.info('push_dispatched', { devices: rows.results.length, failed, hook: masked });
-}
-
-async function deliver(
-  env: AppEnv,
-  device: DeviceRow,
-  payload: string,
-  jwt: string,
-  nowSec: number,
-): Promise<void> {
-  try {
-    const result = await sendApnsPush({
-      jwt,
-      token: device.apns_token,
-      environment: device.apns_env,
-      bundleId: device.bundle_id,
-      payload,
-    });
-    log.info('apns_response', { status: result.status, reason: result.reason ?? null });
-    if (result.status === 403 && result.reason === 'ExpiredProviderToken') resetJwtCache();
-    if (isDeadToken(result.status, result.reason)) {
-      // Clear only if the stored token is still the one we sent (a re-registration may have replaced it).
-      await env.DB.prepare(
-        "UPDATE devices SET apns_token = '', updated_at = ? WHERE device_secret = ? AND apns_token = ?",
-      )
-        .bind(nowSec, device.device_secret, device.apns_token)
-        .run();
-      log.info('apns_token_cleared', { status: result.status });
-    }
-  } catch (error) {
-    // Name only: never the message, which can echo the token URL.
-    log.error('apns_send_failed', { error: error instanceof Error ? error.name : 'unknown' });
-  }
+  const targets: PushTarget[] = rows.results.map((r) => ({
+    deviceSecret: r.device_secret,
+    apnsToken: r.apns_token,
+    apnsEnv: r.apns_env,
+    bundleId: r.bundle_id,
+  }));
+  const addressed = await sendToDevices(env, targets, { payload, pushType: 'alert', priority: 10, collapseId: eventId }, nowSec);
+  if (addressed > 0) log.info('push_dispatched', { devices: addressed, hook: masked });
 }

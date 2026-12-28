@@ -13,6 +13,16 @@ export function isHookToken(value: string): boolean {
   return /^wh_[a-f0-9]{64}$/.test(value);
 }
 
+/** Public device id: 16 random bytes as hex. It is never derived from the secret. */
+export function newPublicId(): string {
+  return randomHex(16);
+}
+
+/** Internal group id. It is never sent to a client. */
+export function newGroupId(): string {
+  return randomHex(16);
+}
+
 export function nowSeconds(): number {
   return Math.floor(Date.now() / 1000);
 }

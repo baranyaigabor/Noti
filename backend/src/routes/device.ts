@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { nowSeconds } from '../services/util';
+import { newPublicId, nowSeconds } from '../services/util';
 import { validateDeviceBody, validateSnoozeBody } from '../services/validation';
 import type { AppContext } from '../types';
 import { readJsonBody } from './json';
@@ -16,16 +16,26 @@ deviceRoutes.put('/device', async (c) => {
 
   const now = nowSeconds();
   const secret = c.var.deviceSecret;
+  // public_id is set once, on the first registration. A re-registration keeps it (the upsert never touches it).
   await c.env.DB.prepare(
-    `INSERT INTO devices (device_secret, platform, apns_token, apns_env, bundle_id, global_snooze_until, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, NULL, ?, ?)
+    `INSERT INTO devices (device_secret, public_id, platform, apns_token, apns_env, bundle_id, global_snooze_until, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?)
      ON CONFLICT(device_secret) DO UPDATE SET
        apns_token = CASE WHEN excluded.apns_token = '' THEN devices.apns_token ELSE excluded.apns_token END,
        apns_env = excluded.apns_env,
        bundle_id = excluded.bundle_id,
        updated_at = excluded.updated_at`,
   )
-    .bind(secret, input.value.platform, input.value.apnsToken, input.value.apnsEnv, input.value.bundleId, now, now)
+    .bind(
+      secret,
+      newPublicId(),
+      input.value.platform,
+      input.value.apnsToken,
+      input.value.apnsEnv,
+      input.value.bundleId,
+      now,
+      now,
+    )
     .run();
 
   const row = await c.env.DB.prepare('SELECT global_snooze_until FROM devices WHERE device_secret = ?')

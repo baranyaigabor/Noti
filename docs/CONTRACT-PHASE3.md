@@ -21,7 +21,7 @@ and SPEC section 7 differ, this file wins: it records what the user approved on 
 | `POST /v1/sync/pair-code` | 200 `{ "code": "K7PX-4M2Q", "expires_at": 1766950300 }` | 409 `device_not_registered` |
 | `POST /v1/sync/claim` body `{ "code": "k7px4m2q" }` | 200 `{ "channels": [ ...as GET /v1/channels ] }` | 404 `invalid_or_expired_code`, 409 `device_not_registered`, 409 `group_full`, 400 `own_code`, 429 |
 | `GET /v1/sync/devices` | 200 `{ "devices": [ { "id", "platform", "is_current", "linked_at" } ] }`, only itself when not grouped | |
-| `DELETE /v1/sync/devices/:id` | 200 `{ "removed": true }` | 404 for unknown ids and for devices of other groups |
+| `DELETE /v1/sync/devices/:id` | 200 `{ "removed": true }` | 404 for unknown ids and for devices of other groups, 409 `not_linked` when the target is alone (its channels stay) |
 
 - Code: 8 symbols of Crockford base32 (`0-9A-Z` without `I L O U`), CSPRNG, shown as `XXXX-XXXX`. Input is
   case-insensitive, ignores spaces and dashes, maps `O` to `0` and `I`/`L` to `1`. Valid 5 minutes, single
