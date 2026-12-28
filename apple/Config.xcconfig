@@ -12,9 +12,9 @@ NOTI_BUNDLE_ID = com.baranyaigabor.noti
 NOTI_EXTENSION_BUNDLE_ID = $(NOTI_BUNDLE_ID).NotificationService
 NOTI_APP_GROUP = group.com.baranyaigabor.noti.shared
 
-// Production backend. Placeholder until the Worker is deployed (see README).
+// Production backend (Cloudflare Worker, see README).
 // Developers point their own build elsewhere in apple/Config.local.xcconfig (gitignored).
-NOTI_API_BASE_URL = https:$(SLASH)$(SLASH)noti-api.REPLACE-WITH-SUBDOMAIN.workers.dev
+NOTI_API_BASE_URL = https:$(SLASH)$(SLASH)noti-api.example.workers.dev
 
 // APNs environment per build configuration.
 // Debug builds talk to the sandbox, Release builds to production.

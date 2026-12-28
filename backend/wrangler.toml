@@ -11,10 +11,9 @@ enabled = false
 [[d1_databases]]
 binding = "DB"
 database_name = "noti"
-# PLACEHOLDER. Create the database once with `npx wrangler d1 create noti`,
-# then replace this value with the `database_id` it prints. Local development
-# (`wrangler dev`, `npm run migrate:local`) works with the placeholder.
-database_id = "00000000-0000-0000-0000-000000000000"
+# The production database. This id is not a secret. A fork needs its own:
+# run `npx wrangler d1 create noti` and put the printed `database_id` here.
+database_id = "13b94791-30cf-41e2-b85c-e2749631b821"
 migrations_dir = "migrations"
 
 # Workers Rate Limiting binding: 60 requests per 60 seconds per channel (hook_token).
