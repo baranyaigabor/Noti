@@ -1,6 +1,6 @@
 import { env as workerEnv } from 'cloudflare:test';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
-import { createApp } from '../src/index';
+import { clientKey, createApp } from '../src/index';
 import type { RateLimiter } from '../src/services/ratelimit';
 import type { AppEnv, Platform } from '../src/types';
 import { call, makeEnv, newSecret, randomHex, type CallOptions, type CallResult } from './helpers';
@@ -387,6 +387,40 @@ describe('POST /v1/sync/claim', () => {
 // ---------------------------------------------------------------------------
 // GET /v1/sync/devices and DELETE /v1/sync/devices/:id
 // ---------------------------------------------------------------------------
+
+describe('no channel is lost by accident', () => {
+  it('a device that only showed a code keeps its channels when it claims another code', async () => {
+    const mac = await newDevice('macos');
+    const iphone = await newDevice('ios');
+    const own = await createChannel(mac, 'Mac own');
+    await pairCodeOf(mac);
+    expect((await claim(mac, await pairCodeOf(iphone))).status).toBe(200);
+    expect((await listChannels(mac)).map((c) => c.hook_token)).toEqual([own.hook_token]);
+    expect((await listChannels(iphone)).map((c) => c.hook_token)).toEqual([own.hook_token]);
+  });
+
+  it('two members unlinking each other at once: one leaves, the other keeps the channels', async () => {
+    const iphone = await newDevice('ios');
+    const mac = await newDevice('macos');
+    await claim(mac, await pairCodeOf(iphone));
+    await createChannel(iphone, 'Shared');
+    const [phoneId, macId] = [await publicIdOf(iphone), await publicIdOf(mac)];
+    const statuses = (await Promise.all([unlink(iphone, macId), unlink(mac, phoneId)])).map((r) => r.status);
+    expect(statuses.filter((status) => status === 200)).toHaveLength(1);
+    const lists = [await listChannels(iphone), await listChannels(mac)].map((list) => list.length).sort();
+    expect(lists).toEqual([0, 1]);
+  });
+});
+
+describe('clientKey', () => {
+  it('counts one IPv6 /64 as one client and leaves IPv4 alone', () => {
+    expect(clientKey('192.0.2.1')).toBe('192.0.2.1');
+    expect(clientKey('2001:db8:1:2:aaaa::1')).toBe('2001:db8:1:2::/64');
+    expect(clientKey('2001:0db8:1:2::ffff')).toBe('2001:db8:1:2::/64');
+    expect(clientKey('2001:db8::1')).toBe('2001:db8:0:0::/64');
+    expect(clientKey('::1')).toBe('0:0:0:0::/64');
+  });
+});
 
 describe('GET /v1/sync/devices', () => {
   it('lists only the device itself when it is not grouped', async () => {

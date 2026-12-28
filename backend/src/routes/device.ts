@@ -16,11 +16,12 @@ deviceRoutes.put('/device', async (c) => {
 
   const now = nowSeconds();
   const secret = c.var.deviceSecret;
-  // public_id is set once, on the first registration. A re-registration keeps it (the upsert never touches it).
+  // public_id is set once, on the first registration. A re-registration keeps it.
   await c.env.DB.prepare(
     `INSERT INTO devices (device_secret, public_id, platform, apns_token, apns_env, bundle_id, global_snooze_until, created_at, updated_at)
      VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?)
      ON CONFLICT(device_secret) DO UPDATE SET
+       public_id = COALESCE(devices.public_id, excluded.public_id),
        apns_token = CASE WHEN excluded.apns_token = '' THEN devices.apns_token ELSE excluded.apns_token END,
        apns_env = excluded.apns_env,
        bundle_id = excluded.bundle_id,

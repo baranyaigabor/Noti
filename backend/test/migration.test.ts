@@ -121,6 +121,28 @@ describe('migration 0002 on a live database', () => {
     }
   });
 
+  it('survives a rollback: the Phase 1 Worker can still register devices, and they get an id later', async () => {
+    await createLegacyDatabase({ ios: newSecret(), macos: newSecret() });
+    await run(syncSchema);
+    const added = [newSecret(), newSecret()];
+    for (const secret of added) {
+      // The insert of the Phase 1 Worker, which knows no public_id.
+      await workerEnv.DB.prepare(
+        `INSERT INTO devices (device_secret, platform, apns_token, apns_env, bundle_id, global_snooze_until, created_at, updated_at)
+         VALUES (?, 'ios', '', 'sandbox', 'com.example.app', NULL, 1, 1)`,
+      )
+        .bind(secret)
+        .run();
+    }
+    for (const secret of added) {
+      const json = { platform: 'ios', apns_token: '', apns_env: 'sandbox', bundle_id: 'com.example.app' };
+      expect((await call('/v1/device', { method: 'PUT', secret, json })).status).toBe(200);
+      const { devices } = (await call('/v1/sync/devices', { secret })).json;
+      expect(devices).toHaveLength(1);
+      expect(devices[0].id).toMatch(/^[0-9a-f]{32}$/);
+    }
+  });
+
   it('enforces foreign keys on the new group column, and the app keeps working on the migrated data', async () => {
     const ios = newSecret();
     const macos = newSecret();

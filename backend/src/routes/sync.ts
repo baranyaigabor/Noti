@@ -27,8 +27,12 @@ const CALLER_GROUP = '(SELECT group_id FROM devices WHERE device_secret = ?)';
 const CLAIMED = 'EXISTS (SELECT 1 FROM pair_codes WHERE code = ? AND claimed_by = ?)';
 // The caller changes group: it joins the source's group.
 const CHANGE = `${CLAIMED} AND ${CALLER_GROUP} IS NOT ${SOURCE_GROUP}`;
-// The caller leaves a different, existing group, as if it had been unlinked.
-const LEAVE = `${CLAIMED} AND ${CALLER_GROUP} IS NOT NULL AND ${CALLER_GROUP} IS NOT ${SOURCE_GROUP}`;
+// The caller leaves a different group with other members, as if it had been unlinked. A device that is alone in its
+// group (it only showed a code once) leaves nobody behind, so its channels move with it.
+const LEAVE = `${CLAIMED} AND ${CALLER_GROUP} IS NOT NULL AND ${CALLER_GROUP} IS NOT ${SOURCE_GROUP}
+  AND EXISTS (SELECT 1 FROM devices o WHERE o.group_id = ${CALLER_GROUP} AND o.device_secret <> ?)`;
+// The unlinked device has another member in its group. Checked inside the batch: two members may unlink each other at once.
+const HAS_OTHER_MEMBER = 'EXISTS (SELECT 1 FROM devices o WHERE o.group_id = ? AND o.device_secret <> ?)';
 
 async function isRegistered(c: Context<AppContext>): Promise<boolean> {
   const row = await c.env.DB.prepare('SELECT device_secret FROM devices WHERE device_secret = ?')
@@ -116,7 +120,7 @@ syncRoutes.post('/sync/claim', async (c) => {
       `DELETE FROM channels WHERE ${LEAVE}
           AND hook_token IN (SELECT hook_token FROM channel_devices WHERE device_secret = ?)
           AND NOT EXISTS (SELECT 1 FROM channel_devices o WHERE o.hook_token = channels.hook_token AND o.device_secret <> ?)`,
-    ).bind(code, nonce, caller, caller, code, caller, caller),
+    ).bind(code, nonce, caller, caller, code, caller, caller, caller, caller),
     c.env.DB.prepare(`DELETE FROM channel_devices WHERE device_secret = ? AND ${LEAVE}`).bind(
       caller,
       code,
@@ -124,6 +128,8 @@ syncRoutes.post('/sync/claim', async (c) => {
       caller,
       caller,
       code,
+      caller,
+      caller,
     ),
     // 2. A membership change ends every pending code of the caller.
     c.env.DB.prepare(`DELETE FROM pair_codes WHERE source_device_secret = ? AND ${CHANGE}`).bind(caller, code, nonce, caller, code),
@@ -202,33 +208,37 @@ syncRoutes.delete('/sync/devices/:id', async (c) => {
   // Unknown ids and devices of other groups get the same answer.
   if (!target) return c.json({ error: 'not_found' }, 404);
 
-  // A device on its own has nothing to leave. Going on would delete all of its channels and hook URLs for good.
-  const other = await c.env.DB.prepare('SELECT 1 AS ok FROM devices WHERE group_id = ? AND device_secret <> ? LIMIT 1')
-    .bind(target.group_id, target.device_secret)
-    .first();
-  if (!other) return c.json({ error: 'not_linked', message: 'The device is not linked to another one.' }, 409);
-
   const removed = target.device_secret;
   // Read before the batch: the removed device is still a member here, so it hears about its own unlink.
   const targets = await groupPushTargets(c.env, [removed], caller);
   const now = nowSeconds();
-  await c.env.DB.batch([
+  const results = await c.env.DB.batch([
     c.env.DB.prepare('DELETE FROM pair_codes WHERE source_device_secret = ?').bind(removed),
     // Channels that only the removed device still reached go away: no device is linked to them any more.
     c.env.DB.prepare(
       `DELETE FROM channels
         WHERE EXISTS (SELECT 1 FROM channel_devices cd WHERE cd.hook_token = channels.hook_token AND cd.device_secret = ?)
-          AND NOT EXISTS (SELECT 1 FROM channel_devices o WHERE o.hook_token = channels.hook_token AND o.device_secret <> ?)`,
-    ).bind(removed, removed),
-    c.env.DB.prepare('DELETE FROM channel_devices WHERE device_secret = ?').bind(removed),
-    c.env.DB.prepare('UPDATE devices SET group_id = NULL, group_joined_at = NULL, updated_at = ? WHERE device_secret = ?').bind(
-      now,
+          AND NOT EXISTS (SELECT 1 FROM channel_devices o WHERE o.hook_token = channels.hook_token AND o.device_secret <> ?)
+          AND ${HAS_OTHER_MEMBER}`,
+    ).bind(removed, removed, target.group_id, removed),
+    c.env.DB.prepare(`DELETE FROM channel_devices WHERE device_secret = ? AND ${HAS_OTHER_MEMBER}`).bind(
+      removed,
+      target.group_id,
       removed,
     ),
+    c.env.DB.prepare(
+      `UPDATE devices SET group_id = NULL, group_joined_at = NULL, updated_at = ?
+        WHERE device_secret = ? AND group_id = ? AND ${HAS_OTHER_MEMBER}`,
+    ).bind(now, removed, target.group_id, target.group_id, removed),
     c.env.DB.prepare(
       'DELETE FROM device_groups WHERE group_id = ? AND NOT EXISTS (SELECT 1 FROM devices WHERE devices.group_id = device_groups.group_id)',
     ).bind(target.group_id),
   ]);
+
+  // A device on its own has nothing to leave. Its channels and hook URLs stay.
+  if ((results[3]?.meta.changes ?? 0) !== 1) {
+    return c.json({ error: 'not_linked', message: 'The device is not linked to another one.' }, 409);
+  }
 
   silentPushLater(c.executionCtx, c.env, () => Promise.resolve(targets));
   return c.json({ removed: true });

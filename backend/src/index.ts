@@ -17,6 +17,17 @@ export interface AppOptions {
   claimRateLimiter?: (env: AppEnv) => RateLimiter;
 }
 
+/** Rate limit key for a client. One IPv6 customer owns at least a /64, so the whole /64 counts as one client. */
+export function clientKey(ip: string): string {
+  if (!ip.includes(':')) return ip;
+  const [head = '', tail] = ip.split('::');
+  const left = head === '' ? [] : head.split(':');
+  const right = tail === undefined || tail === '' ? [] : tail.split(':');
+  const zeros = tail === undefined ? 0 : Math.max(0, 8 - left.length - right.length);
+  const groups = [...left, ...Array.from({ length: zeros }, () => '0'), ...right];
+  return `${groups.slice(0, 4).map((group) => group.toLowerCase().replace(/^0+(?=.)/, '')).join(':')}::/64`;
+}
+
 async function sha256Hex(text: string): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
@@ -32,7 +43,7 @@ export function createApp(options: AppOptions = {}): Hono<AppContext> {
   app.use('/v1/*', async (c, next) => {
     const ip = c.req.header('cf-connecting-ip');
     if (ip !== undefined) {
-      const decision = await resolveApiLimiter(c.env).limit(ip);
+      const decision = await resolveApiLimiter(c.env).limit(clientKey(ip));
       if (!decision.allowed) {
         c.header('Retry-After', String(decision.retryAfter));
         return c.json({ error: 'rate_limited' }, 429);
@@ -54,7 +65,7 @@ export function createApp(options: AppOptions = {}): Hono<AppContext> {
   app.use('/v1/sync/claim', async (c, next) => {
     if (c.req.method !== 'POST') return next();
     const ip = c.req.header('cf-connecting-ip');
-    const key = ip !== undefined ? `ip:${ip}` : `device:${await sha256Hex(c.var.deviceSecret)}`;
+    const key = ip !== undefined ? `ip:${clientKey(ip)}` : `device:${await sha256Hex(c.var.deviceSecret)}`;
     const decision = await resolveClaimLimiter(c.env).limit(key);
     if (!decision.allowed) {
       c.header('Retry-After', String(decision.retryAfter));
