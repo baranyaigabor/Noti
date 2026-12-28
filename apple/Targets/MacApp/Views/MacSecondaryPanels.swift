@@ -425,21 +425,18 @@ struct MacPairPanel: View {
     let onBack: () -> Void
 
     @Environment(AppModel.self) private var appModel
-    @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var codeInput = ""
     @State private var isSubmitting = false
     @State private var errorMessage: String?
-    @FocusState private var isCodeFocused: Bool
+    @State private var isCodeFocused = false
 
     private var canSubmit: Bool {
         PairCode.normalized(codeInput) != nil && !isSubmitting
     }
 
     var body: some View {
-        let hairline = NotiMetrics.hairline(for: displayScale)
-
         VStack(spacing: 0) {
             MacSubPanelHeader(title: L10n.string("mac.pair.title"), onBack: onBack)
             NotiHairlineDivider()
@@ -451,19 +448,13 @@ struct MacPairPanel: View {
                         .foregroundStyle(NotiColor.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
 
-                    TextField(
-                        "",
+                    MacPairCodeField(
                         text: $codeInput,
-                        prompt: Text(L10n.string("mac.pair.placeholder"))
-                            .foregroundStyle(NotiColor.textMuted)
+                        isFocused: $isCodeFocused,
+                        hasError: errorMessage != nil,
+                        isDisabled: isSubmitting,
+                        onSubmit: submit
                     )
-                    .textFieldStyle(.plain)
-                    .font(.custom(NotiFonts.jetBrainsMonoBold, size: 22).monospacedDigit())
-                    .tracking(2.5)
-                    .multilineTextAlignment(.center)
-                    .foregroundStyle(NotiColor.textPrimary)
-                    .focused($isCodeFocused)
-                    .disabled(isSubmitting)
                     .onChange(of: codeInput) { _, newValue in
                         let formatted = MacPairCodeFormatter.format(newValue)
                         if formatted != newValue {
@@ -473,23 +464,6 @@ struct MacPairPanel: View {
                             errorMessage = nil
                         }
                     }
-                    .onSubmit {
-                        submit()
-                    }
-                    .padding(.horizontal, 12)
-                    .frame(height: 52)
-                    .background(Rectangle().fill(NotiColor.bgPrimary))
-                    .overlay(
-                        Rectangle().strokeBorder(
-                            errorMessage != nil
-                                ? NotiColor.statusRed
-                                : (isCodeFocused ? NotiColor.textPrimary : NotiColor.borderActive),
-                            lineWidth: hairline
-                        )
-                    )
-                    .animation(NotiMotion.state(reduceMotion: reduceMotion), value: isCodeFocused)
-                    .animation(NotiMotion.state(reduceMotion: reduceMotion), value: errorMessage != nil)
-                    .accessibilityIdentifier("mac.pair.code")
 
                     if let errorMessage {
                         NotiErrorBanner(message: errorMessage) {
@@ -538,6 +512,8 @@ struct MacPairPanel: View {
                 onLinked()
             } catch {
                 errorMessage = error.localizedDescription
+                // Back to the field with the code selected, so typing or pasting replaces it.
+                isCodeFocused = true
             }
             isSubmitting = false
         }

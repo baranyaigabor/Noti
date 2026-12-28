@@ -1014,13 +1014,13 @@
         }
       }
     },
-    "mac.pair.placeholder" : {
+    "a11y.mac.pairCode" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "XXXX-XXXX"
+            "value" : "8-character pair code"
           }
         }
       }
