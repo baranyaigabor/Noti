@@ -94,6 +94,8 @@ public enum NotiMetrics: Sendable {
     public static let maxCornerRadius: CGFloat = 2
     /// `44 pt` — Minimum interactive hit target dimension (Apple HIG / WCAG).
     public static let minHitTarget: CGFloat = 44
+    /// `28 pt` — Minimum pointer-sized interactive target on macOS.
+    public static let macHitTarget: CGFloat = 28
     /// `12%` — Status badge background tint opacity (SPEC 2.2).
     public static let badgeBackgroundOpacity: Double = 0.12
 

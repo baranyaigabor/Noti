@@ -28,6 +28,8 @@
 	<false/>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.productivity</string>
+	<key>LSMultipleInstancesProhibited</key>
+	<true/>
 	<key>LSMinimumSystemVersion</key>
 	<string>$(MACOSX_DEPLOYMENT_TARGET)</string>
 	<key>LSUIElement</key>
@@ -44,6 +46,6 @@
 	<key>NotiAPNsEnvironment</key>
 	<string>$(NOTI_APNS_ENVIRONMENT)</string>
 	<key>NotiAppGroup</key>
-	<string>$(NOTI_APP_GROUP)</string>
+	<string>$(NOTI_MAC_APP_GROUP)</string>
 </dict>
 </plist>

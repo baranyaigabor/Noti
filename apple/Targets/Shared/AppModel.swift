@@ -80,6 +80,7 @@ final class AppModel {
     /// Increases when any mutation starts.
     @ObservationIgnored private var mutationSequence = 0
     @ObservationIgnored private var hasLoaded = false
+    @ObservationIgnored private var storeObservation: Task<Void, Never>?
     /// Counts snooze choices per channel (and `globalSnoozeKey`). A reply is applied only if no newer choice was made.
     @ObservationIgnored private var snoozeSequences: [String: Int] = [:]
     /// Channel to open once the store has loaded (notification tap during a cold start).
@@ -166,9 +167,20 @@ final class AppModel {
     /// token if none is available.
     func start() async {
         guard !isPreview, store != nil else { return }
+        observeStoreChanges()
         _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
         platform.registerForRemoteNotifications()
         await refresh()
+    }
+
+    /// The notification extension saves events in its own process. Shows them as soon as it says so.
+    private func observeStoreChanges() {
+        guard storeObservation == nil, let appGroup = config?.appGroup else { return }
+        storeObservation = Task { [weak self] in
+            for await _ in StoreChangeSignal.changes(appGroup: appGroup) {
+                await self?.reload()
+            }
+        }
     }
 
     /// Called when the system returns a new remote token. Registers it with the server.

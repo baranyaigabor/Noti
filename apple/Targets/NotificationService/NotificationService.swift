@@ -43,7 +43,9 @@ final class NotificationService: UNNotificationServiceExtension {
         guard let config = try? NotiConfig(bundle: .main),
               let store = try? AppGroupStore.open(appGroup: config.appGroup)
         else { return }
-        _ = try? await store.insert(event)
+        if (try? await store.insert(event)) == true {
+            StoreChangeSignal.post(appGroup: config.appGroup)
+        }
     }
 }
 

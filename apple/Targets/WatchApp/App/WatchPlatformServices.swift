@@ -1,17 +1,19 @@
 import Foundation
+import WatchKit
 
-/// The Watch's `PlatformServices`.
-///
-/// STUB, owned by the Watch slice. Remote notification registration and the system handoff for links are
-/// implemented there. Until then every call is a no-op.
+/// The Watch's `PlatformServices`. Owned by `WatchAppDelegate` and injected into `AppModel`.
 @MainActor
 final class WatchPlatformServices: PlatformServices {
-    func registerForRemoteNotifications() {}
+    func registerForRemoteNotifications() {
+        WKApplication.shared().registerForRemoteNotifications()
+    }
 
+    /// The Watch has no browser. Channel taps open the channel in the app instead.
     func open(_ url: URL) {}
 
+    /// There is no notification Settings page on the Watch. The denied state is shown in the app.
     func openNotificationSettings() {}
 
-    /// Tells the iPhone nothing: the Watch slice adds the WatchConnectivity request here.
+    /// Only the iPhone sends the group change marker. The Watch refreshes on its own schedule.
     func groupDidChange() {}
 }

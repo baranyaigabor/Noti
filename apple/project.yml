@@ -43,6 +43,8 @@ targets:
         excludes:
           - Info.plist
           - "*.entitlements"
+      # The Watch bridge vocabulary, compiled into both the iPhone and the Watch app (docs/CONTRACT-PHASE3.md).
+      - path: Targets/WatchApp/App/WatchLinkMessages.swift
     dependencies:
       - target: NotificationService
         embed: true
@@ -120,6 +122,8 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_HARDENED_RUNTIME: YES
         ENABLE_PREVIEWS: YES
+        # macOS app group, Team-ID prefixed (the iOS group id stays as it is in Config.xcconfig).
+        NOTI_MAC_APP_GROUP: $(NOTI_TEAM_ID).group.com.baranyaigabor.noti.shared
 
   NotificationService-macOS:
     type: app-extension
@@ -140,6 +144,7 @@ targets:
         CODE_SIGN_ENTITLEMENTS: Targets/NotificationService/NotificationService-macOS.entitlements
         ENABLE_HARDENED_RUNTIME: YES
         SKIP_INSTALL: YES
+        NOTI_MAC_APP_GROUP: $(NOTI_TEAM_ID).group.com.baranyaigabor.noti.shared
 
   NotiMacUITests:
     type: bundle.ui-testing

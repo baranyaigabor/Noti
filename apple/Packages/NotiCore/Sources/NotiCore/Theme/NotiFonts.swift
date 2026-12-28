@@ -108,6 +108,16 @@ public extension Font {
     static var notiMono: Font {
         .custom(NotiFonts.jetBrainsMonoRegular, size: 12, relativeTo: .caption).monospacedDigit()
     }
+
+    /// Emphasized monospace text: `JetBrains Mono Medium`, 12 pt, monospaced digits.
+    static var notiMonoMedium: Font {
+        .custom(NotiFonts.jetBrainsMonoMedium, size: 12, relativeTo: .caption).monospacedDigit()
+    }
+
+    /// Large across-the-desk pair code: `JetBrains Mono Bold`, 30 pt, monospaced digits.
+    static var notiPairCode: Font {
+        .custom(NotiFonts.jetBrainsMonoBold, size: 30, relativeTo: .largeTitle).monospacedDigit()
+    }
 }
 
 // MARK: - Typography View Modifiers

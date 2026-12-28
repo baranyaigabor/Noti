@@ -6,11 +6,15 @@
 	<string>$(NOTI_APS_ENVIRONMENT)</string>
 	<key>com.apple.developer.usernotifications.time-sensitive</key>
 	<true/>
+	<key>keychain-access-groups</key>
+	<array>
+		<string>$(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	</array>
 	<key>com.apple.security.app-sandbox</key>
 	<true/>
 	<key>com.apple.security.application-groups</key>
 	<array>
-		<string>$(NOTI_APP_GROUP)</string>
+		<string>$(NOTI_MAC_APP_GROUP)</string>
 	</array>
 	<key>com.apple.security.network.client</key>
 	<true/>

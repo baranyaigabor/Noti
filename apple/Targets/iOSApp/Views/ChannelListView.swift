@@ -10,6 +10,7 @@ struct ChannelListView: View {
 
     @State private var openSwipeToken: String?
     @State private var showingCreateSheet = false
+    @State private var showingDevicesSheet = false
     @State private var showingGlobalSnooze = false
     @State private var snoozeTargetChannel: LocalChannel?
     @State private var deleteTargetChannel: LocalChannel?
@@ -64,6 +65,9 @@ struct ChannelListView: View {
         .toolbar(.hidden, for: .navigationBar)
         .sheet(isPresented: $showingCreateSheet) {
             CreateChannelSheet()
+        }
+        .sheet(isPresented: $showingDevicesSheet) {
+            ConnectDeviceSheet()
         }
         .sheet(isPresented: $showingGlobalSnooze) {
             SnoozePickerSheet(
@@ -132,26 +136,56 @@ struct ChannelListView: View {
 
             Spacer(minLength: NotiMetrics.spacingSM)
 
-            globalSnoozeButton(hairline: hairline)
+            HStack(spacing: 6) {
+                devicesButton(hairline: hairline)
+                globalSnoozeButton(hairline: hairline)
 
-            Button {
-                openSwipeToken = nil
-                showingCreateSheet = true
-            } label: {
-                Image(systemName: "plus")
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(NotiColor.actionPrimaryFg)
-                    .frame(width: NotiMetrics.minHitTarget, height: NotiMetrics.minHitTarget)
-                    .background(Rectangle().fill(NotiColor.actionPrimaryBg))
-                    .contentShape(Rectangle())
+                Button {
+                    openSwipeToken = nil
+                    showingCreateSheet = true
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(NotiColor.actionPrimaryFg)
+                        .frame(width: NotiMetrics.minHitTarget, height: NotiMetrics.minHitTarget)
+                        .background(Rectangle().fill(NotiColor.actionPrimaryBg))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("list.add")
+                .accessibilityLabel(L10n.string("a11y.addChannel"))
             }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("list.add")
-            .accessibilityLabel(L10n.string("a11y.addChannel"))
         }
         .padding(.horizontal, NotiMetrics.screenHorizontalPadding)
         .padding(.vertical, NotiMetrics.spacingSM)
         .background(NotiColor.bgPrimary)
+    }
+
+    private func devicesButton(hairline: CGFloat) -> some View {
+        Button {
+            openSwipeToken = nil
+            showingDevicesSheet = true
+        } label: {
+            Image(systemName: "laptopcomputer.and.iphone")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(NotiColor.textPrimary)
+                .frame(width: NotiMetrics.minHitTarget, height: NotiMetrics.minHitTarget)
+                .background(Rectangle().fill(NotiColor.bgElevated))
+                .overlay(
+                    Rectangle().strokeBorder(
+                        appModel.isLinked ? NotiColor.borderActive : NotiColor.borderSubtle,
+                        lineWidth: hairline
+                    )
+                )
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("list.devices")
+        .accessibilityLabel(
+            appModel.isLinked
+                ? L10n.format("a11y.devicesLinked", appModel.linkedDevices.count)
+                : L10n.string("a11y.devices")
+        )
     }
 
     private func globalSnoozeButton(hairline: CGFloat) -> some View {

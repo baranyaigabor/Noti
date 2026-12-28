@@ -1,13 +1,12 @@
 import NotiCore
 import SwiftUI
+import WatchKit
 
-/// Watch entry point.
-///
-/// STUB, owned by the Watch slice: pairing on first launch, notification handling and WatchConnectivity are
-/// added there. This file only has to compile and show that the shared model is injected.
+/// Watch entry point. The delegate owns the model and the pairing object. The views read both from the environment.
 @main
 struct NotiWatchApp: App {
-    @State private var appModel = AppModel.live(platform: WatchPlatformServices())
+    @WKApplicationDelegateAdaptor(WatchAppDelegate.self) private var delegate
+    @Environment(\.scenePhase) private var scenePhase
 
     init() {
         NotiFonts.register()
@@ -16,7 +15,13 @@ struct NotiWatchApp: App {
     var body: some Scene {
         WindowGroup {
             WatchRootView()
-                .environment(appModel)
+                .environment(delegate.model)
+                .environment(delegate.pairing)
+                .onChange(of: scenePhase) { _, phase in
+                    guard phase == .active else { return }
+                    let pairing = delegate.pairing
+                    Task { await pairing.sync() }
+                }
         }
     }
 }

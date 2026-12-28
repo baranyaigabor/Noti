@@ -10,8 +10,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     /// The iPhone's platform services. Created first: the model receives it.
     private let platform = IOSPlatformServices()
 
-    /// Created on first use. Background launches reach it before any window exists.
-    private(set) lazy var model: AppModel = Self.makeModel(platform: platform)
+    /// Created on first use. Background launches reach it before any window exists. The Watch bridge gets it too.
+    private(set) lazy var model: AppModel = {
+        let model = Self.makeModel(platform: self.platform)
+        self.platform.watchLink.model = model
+        return model
+    }()
 
     private static func makeModel(platform: any PlatformServices) -> AppModel {
         #if DEBUG
@@ -30,6 +34,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         let center = UNUserNotificationCenter.current()
         center.delegate = self
         center.setNotificationCategories([NotificationActions.category()])
+        // The model exists before WatchConnectivity starts, so a Watch request that launches the app finds it.
+        let model = self.model
+        platform.watchLink.activate()
         Task { await model.start() }
         return true
     }
