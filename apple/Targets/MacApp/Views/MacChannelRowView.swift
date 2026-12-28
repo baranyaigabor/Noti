@@ -48,8 +48,10 @@ struct MacChannelRowView: View {
                                         accent: NotiColor.statusYellow
                                     )
                                     .fixedSize()
+                                    .transition(NotiMotion.inlinePresence(reduceMotion: reduceMotion))
                                 }
                             }
+                            .animation(NotiMotion.state(reduceMotion: reduceMotion), value: isSnoozed)
 
                             Text(subtitle)
                                 .font(hasMessage ? .custom(NotiFonts.chakraPetchRegular, size: 12) : .custom(NotiFonts.jetBrainsMonoRegular, size: 11))
@@ -65,7 +67,7 @@ struct MacChannelRowView: View {
                     .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.notiPress())
                 .accessibilityIdentifier("channel.row.\(channel.name)")
                 .accessibilityLabel(rowAccessibilityLabel(isSnoozed: isSnoozed, subtitle: subtitle))
 
@@ -77,7 +79,8 @@ struct MacChannelRowView: View {
                             .frame(width: NotiMetrics.macHitTarget, height: NotiMetrics.macHitTarget)
                             .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.notiPress())
+                    .transition(NotiMotion.inlinePresence(reduceMotion: reduceMotion))
                     .accessibilityLabel(L10n.format("a11y.mac.channelActions", channel.name))
                 }
 
@@ -92,8 +95,10 @@ struct MacChannelRowView: View {
             if isMenuExpanded {
                 NotiHairlineDivider(color: NotiColor.borderSubtle)
                 inlineActionStrip(hairline: hairline)
+                    .transition(NotiMotion.banner(reduceMotion: reduceMotion))
             }
         }
+        .clipped()
         .background(
             Rectangle().fill(
                 (isHovered || isMenuExpanded) ? NotiColor.bgSurfaceActive : NotiColor.bgElevated
@@ -127,8 +132,8 @@ struct MacChannelRowView: View {
                 onDelete()
             }
         }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: isHovered)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: copyFeedback.isCopied)
+        .animation(NotiMotion.state(reduceMotion: reduceMotion), value: isHovered)
+        .animation(NotiMotion.list(reduceMotion: reduceMotion), value: isMenuExpanded)
         .onDisappear {
             copyFeedback.cancel()
             testResetTask?.cancel()
@@ -144,10 +149,12 @@ struct MacChannelRowView: View {
                     Image(systemName: "checkmark")
                         .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(NotiColor.statusGreen)
+                        .transition(NotiMotion.inlinePresence(reduceMotion: reduceMotion))
                 } else {
                     Image(systemName: "doc.on.doc")
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(NotiColor.textPrimary)
+                        .transition(NotiMotion.inlinePresence(reduceMotion: reduceMotion))
                 }
             }
             .frame(width: 34)
@@ -160,8 +167,9 @@ struct MacChannelRowView: View {
                 )
             )
             .contentShape(Rectangle())
+            .animation(NotiMotion.state(reduceMotion: reduceMotion), value: copyFeedback.isCopied)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.notiPress())
         .accessibilityIdentifier("channel.copy.\(channel.name)")
         .accessibilityLabel(
             copyFeedback.isCopied
@@ -179,6 +187,7 @@ struct MacChannelRowView: View {
                     if testSent {
                         Image(systemName: "checkmark")
                             .font(.system(size: 10, weight: .bold))
+                            .transition(NotiMotion.inlinePresence(reduceMotion: reduceMotion))
                     }
                     Text(testSent ? L10n.string("action.testSent") : L10n.string("action.testPing"))
                         .notiBadgeTextStyle()
@@ -186,8 +195,9 @@ struct MacChannelRowView: View {
                 .foregroundStyle(testSent ? NotiColor.statusGreen : NotiColor.textPrimary)
                 .frame(maxWidth: .infinity, minHeight: NotiMetrics.macHitTarget)
                 .contentShape(Rectangle())
+                .animation(NotiMotion.state(reduceMotion: reduceMotion), value: testSent)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.notiPress())
             .disabled(isSendingTest)
 
             Rectangle()
@@ -203,7 +213,7 @@ struct MacChannelRowView: View {
                     .frame(maxWidth: .infinity, minHeight: NotiMetrics.macHitTarget)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.notiPress())
 
             Rectangle()
                 .fill(NotiColor.borderSubtle)
@@ -218,7 +228,7 @@ struct MacChannelRowView: View {
                     .frame(maxWidth: .infinity, minHeight: NotiMetrics.macHitTarget)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.notiPress())
         }
         .background(NotiColor.bgPrimary)
     }

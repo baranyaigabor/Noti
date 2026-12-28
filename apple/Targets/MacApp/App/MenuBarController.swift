@@ -1,6 +1,7 @@
 import AppKit
 import NotiCore
 import Observation
+import QuartzCore
 import SwiftUI
 
 /// The status item with the template logo and the unread dot, and the panel under it (SPEC 7.2).
@@ -17,12 +18,16 @@ final class MenuBarController {
     private static let gapBelowItem: CGFloat = 4
     /// Wake happens before the network is back. A second sync a little later covers that gap.
     private static let retryAfterWake: Duration = .seconds(15)
+    private static let panelOpenDuration: TimeInterval = 0.11
+    private static let panelCloseDuration: TimeInterval = 0.09
 
     private let model: AppModel
     private let shell: MacShell
     private let statusItem: NSStatusItem
     private let unreadDot = UnreadDotView()
     private var panel: MenuBarPanel?
+    private var isFadingOut = false
+    private var fadeGeneration: UInt64 = 0
     private var localMouseMonitor: Any?
     private var globalMouseMonitor: Any?
     private var wakeObserver: NSObjectProtocol?
@@ -62,6 +67,8 @@ final class MenuBarController {
 
     /// Removes the status item, monitors and observers. Called when the app terminates.
     func tearDown() {
+        fadeGeneration &+= 1
+        isFadingOut = false
         dotTimer?.invalidate()
         removeMouseMonitors()
         if let wakeObserver {
@@ -133,15 +140,40 @@ final class MenuBarController {
     // MARK: Panel
 
     var isPanelVisible: Bool {
-        panel?.isVisible == true
+        panel?.isVisible == true && !isFadingOut
     }
 
     /// Shows the panel under the status item and syncs. Also used for a notification tap on a channel.
     func showPanel() {
+        fadeGeneration &+= 1
+        let generation = fadeGeneration
+        let wasVisible = panel?.isVisible == true
+        isFadingOut = false
+
         let panel = panel ?? makePanel()
         self.panel = panel
         position(panel)
-        panel.makeKeyAndOrderFront(nil)
+
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            panel.alphaValue = 1
+            panel.makeKeyAndOrderFront(nil)
+        } else {
+            if !wasVisible {
+                panel.alphaValue = 0
+            }
+            panel.makeKeyAndOrderFront(nil)
+            NSAnimationContext.runAnimationGroup({ context in
+                context.duration = Self.panelOpenDuration
+                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                panel.animator().alphaValue = 1
+            }, completionHandler: { [weak self, weak panel] in
+                Task { @MainActor in
+                    guard let self, self.fadeGeneration == generation else { return }
+                    panel?.alphaValue = 1
+                }
+            })
+        }
+
         statusItem.button?.isHighlighted = true
         shell.panelVisibilityChanged(true)
         installMouseMonitors()
@@ -149,16 +181,38 @@ final class MenuBarController {
     }
 
     func hidePanel() {
-        guard let panel, panel.isVisible else { return }
-        panel.orderOut(nil)
+        guard let panel, panel.isVisible, !isFadingOut else { return }
+        fadeGeneration &+= 1
+        let generation = fadeGeneration
         statusItem.button?.isHighlighted = false
         removeMouseMonitors()
         // The views leave an open channel now. It would mark new events as read although nobody sees them.
         shell.panelVisibilityChanged(false)
+
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            panel.orderOut(nil)
+            panel.alphaValue = 1
+            return
+        }
+
+        isFadingOut = true
+        NSAnimationContext.runAnimationGroup({ context in
+            context.duration = Self.panelCloseDuration
+            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            panel.animator().alphaValue = 0
+        }, completionHandler: { [weak self, weak panel] in
+            Task { @MainActor in
+                guard let self, self.fadeGeneration == generation else { return }
+                self.isFadingOut = false
+                panel?.orderOut(nil)
+                panel?.alphaValue = 1
+            }
+        })
     }
 
     private func makePanel() -> MenuBarPanel {
         let panel = MenuBarPanel(size: Self.panelSize)
+        panel.animationBehavior = .none
         let host = NSHostingView(
             rootView: MacRootView()
                 .environment(model)
@@ -224,7 +278,7 @@ final class MenuBarController {
     }
 
     private func handleLocalMouseDown(_ event: NSEvent) {
-        guard let panel, panel.isVisible, let window = event.window else { return }
+        guard let panel, isPanelVisible, let window = event.window else { return }
         if window === panel || window === statusItem.button?.window { return }
         if window.sheetParent === panel { return }
         if panel.childWindows?.contains(where: { $0 === window }) == true { return }
@@ -268,6 +322,9 @@ final class MenuBarController {
 
 /// The unread dot, square like every status dot of the brand. A plain coloured view that never takes clicks, so the status item still receives them.
 private final class UnreadDotView: NSView {
+    private var currentLevel: AlertLevel?
+    private var transitionGeneration: UInt64 = 0
+
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         // Without this the zero-sized frame turns into constraints that squeeze the status item's button.
@@ -286,11 +343,70 @@ private final class UnreadDotView: NSView {
     }
 
     func show(_ level: AlertLevel?) {
+        guard level != currentLevel else { return }
+        let previousLevel = currentLevel
+        currentLevel = level
+        transitionGeneration &+= 1
+        let generation = transitionGeneration
+        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+
         guard let level else {
-            isHidden = true
+            if reduceMotion || isHidden {
+                isHidden = true
+                alphaValue = 1
+                return
+            }
+            NSAnimationContext.runAnimationGroup({ context in
+                context.duration = NotiMotion.stateDuration
+                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                animator().alphaValue = 0
+            }, completionHandler: { [weak self] in
+                Task { @MainActor in
+                    guard let self, self.transitionGeneration == generation else { return }
+                    self.isHidden = true
+                    self.alphaValue = 1
+                }
+            })
             return
         }
-        layer?.backgroundColor = NSColor(NotiColor.level(level)).cgColor
-        isHidden = false
+
+        let targetColor = NSColor(NotiColor.level(level)).cgColor
+        if previousLevel == nil {
+            layer?.backgroundColor = targetColor
+            if reduceMotion {
+                alphaValue = 1
+                isHidden = false
+                return
+            }
+            if isHidden {
+                alphaValue = 0
+                isHidden = false
+            }
+            NSAnimationContext.runAnimationGroup({ context in
+                context.duration = NotiMotion.stateDuration
+                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                animator().alphaValue = 1
+            }, completionHandler: { [weak self] in
+                Task { @MainActor in
+                    guard let self, self.transitionGeneration == generation else { return }
+                    self.alphaValue = 1
+                }
+            })
+        } else {
+            isHidden = false
+            alphaValue = 1
+            if reduceMotion {
+                layer?.backgroundColor = targetColor
+                return
+            }
+            let fromColor = layer?.presentation()?.backgroundColor ?? layer?.backgroundColor
+            let animation = CABasicAnimation(keyPath: "backgroundColor")
+            animation.fromValue = fromColor
+            animation.toValue = targetColor
+            animation.duration = NotiMotion.stateDuration
+            animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            layer?.add(animation, forKey: "backgroundColor")
+            layer?.backgroundColor = targetColor
+        }
     }
 }

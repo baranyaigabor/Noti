@@ -8,6 +8,14 @@ struct ConnectDeviceSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.displayScale) private var displayScale
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private enum PairCodeDisplayState: Equatable {
+        case loading
+        case active(String)
+        case expired(String)
+        case empty
+    }
 
     @State private var pairCode: PairCode?
     @State private var isLoadingCode = false
@@ -28,6 +36,7 @@ struct ConnectDeviceSheet: View {
                         NotiErrorBanner(message: errorMessage) {
                             appModel.errorMessage = nil
                         }
+                        .transition(NotiMotion.banner(reduceMotion: reduceMotion))
                     }
 
                     pairCodeSection
@@ -42,6 +51,7 @@ struct ConnectDeviceSheet: View {
                     .buttonStyle(.notiOutlined(accent: NotiColor.textPrimary, borderColor: NotiColor.borderActive, fullWidth: true))
                     .accessibilityIdentifier("devices.done")
                 }
+                .animation(NotiMotion.swap(reduceMotion: reduceMotion), value: appModel.errorMessage != nil)
                 .padding(NotiMetrics.screenHorizontalPadding)
             }
         }
@@ -111,7 +121,7 @@ struct ConnectDeviceSheet: View {
                     .foregroundStyle(NotiColor.textPrimary)
                     .notiMinHitTarget()
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.notiPress())
             .accessibilityLabel(L10n.string("action.close"))
         }
         .padding(.leading, NotiMetrics.screenHorizontalPadding)
@@ -144,6 +154,7 @@ struct ConnectDeviceSheet: View {
                                 accent: NotiColor.statusYellow,
                                 showsDot: true
                             )
+                            .transition(NotiMotion.inlinePresence(reduceMotion: reduceMotion))
                         } else {
                             Text(L10n.format("devices.expiresIn", formattedCountdown(remaining)))
                                 .notiBadgeTextStyle()
@@ -153,10 +164,12 @@ struct ConnectDeviceSheet: View {
                                 .accessibilityLabel(
                                     L10n.format("devices.expiresIn", formattedCountdown(remaining))
                                 )
+                                .transition(NotiMotion.inlinePresence(reduceMotion: reduceMotion))
                         }
                         let _ = pairCode
                     }
                 }
+                .animation(NotiMotion.state(reduceMotion: reduceMotion), value: isExpired)
 
                 VStack(alignment: .leading, spacing: NotiMetrics.spacingMD) {
                     codeDisplayBox(isExpired: isExpired, hairline: hairline)
@@ -165,6 +178,7 @@ struct ConnectDeviceSheet: View {
                         NotiErrorBanner(message: codeError) {
                             self.codeError = nil
                         }
+                        .transition(NotiMotion.banner(reduceMotion: reduceMotion))
                     }
 
                     Text(L10n.string("devices.codeHint"))
@@ -181,9 +195,11 @@ struct ConnectDeviceSheet: View {
                                     ProgressView()
                                         .controlSize(.small)
                                         .tint(NotiColor.actionPrimaryFg)
+                                        .transition(NotiMotion.inlinePresence(reduceMotion: reduceMotion))
                                 }
                                 Text(L10n.string("devices.renew"))
                             }
+                            .animation(NotiMotion.state(reduceMotion: reduceMotion), value: isLoadingCode)
                         }
                         .buttonStyle(.notiPrimary(chamfer: 0, fullWidth: true))
                         .disabled(isLoadingCode)
@@ -197,9 +213,11 @@ struct ConnectDeviceSheet: View {
                                     ProgressView()
                                         .controlSize(.small)
                                         .tint(NotiColor.textPrimary)
+                                        .transition(NotiMotion.inlinePresence(reduceMotion: reduceMotion))
                                 }
                                 Text(L10n.string("devices.renew"))
                             }
+                            .animation(NotiMotion.state(reduceMotion: reduceMotion), value: isLoadingCode)
                         }
                         .buttonStyle(.notiOutlined(accent: NotiColor.textSecondary, borderColor: NotiColor.borderSubtle, fullWidth: true))
                         .disabled(isLoadingCode)
@@ -208,15 +226,25 @@ struct ConnectDeviceSheet: View {
                 }
                 .padding(NotiMetrics.cardPadding)
                 .notiPanel(borderColor: isExpired ? NotiColor.statusYellow : NotiColor.borderSubtle)
+                .animation(NotiMotion.state(reduceMotion: reduceMotion), value: isExpired)
+                .animation(NotiMotion.swap(reduceMotion: reduceMotion), value: codeError != nil)
             }
         }
     }
 
     @ViewBuilder
     private func codeDisplayBox(isExpired: Bool, hairline: CGFloat) -> some View {
-        ZStack {
+        let displayState: PairCodeDisplayState = {
             if let pairCode {
-                Text(pairCode.code)
+                return isExpired ? .expired(pairCode.code) : .active(pairCode.code)
+            }
+            return isLoadingCode ? .loading : .empty
+        }()
+
+        ZStack {
+            switch displayState {
+            case .active(let code), .expired(let code):
+                Text(code)
                     .font(.notiPairCode)
                     .tracking(3.0)
                     .foregroundStyle(isExpired ? NotiColor.textMuted : NotiColor.textPrimary)
@@ -224,8 +252,9 @@ struct ConnectDeviceSheet: View {
                     .lineLimit(1)
                     .privacySensitive()
                     .accessibilityIdentifier("devices.code")
-                    .accessibilityLabel(L10n.format("a11y.pairCode", spokenCode(pairCode.code)))
-            } else if isLoadingCode {
+                    .accessibilityLabel(L10n.format("a11y.pairCode", spokenCode(code)))
+                    .transition(NotiMotion.contentSwap(reduceMotion: reduceMotion))
+            case .loading:
                 HStack(spacing: NotiMetrics.spacingSM) {
                     ProgressView()
                         .controlSize(.small)
@@ -235,12 +264,14 @@ struct ConnectDeviceSheet: View {
                         .foregroundStyle(NotiColor.textSecondary)
                 }
                 .accessibilityIdentifier("devices.code")
-            } else {
+                .transition(NotiMotion.inlinePresence(reduceMotion: reduceMotion))
+            case .empty:
                 Text("---- ----")
                     .font(.notiPairCode)
                     .tracking(3.0)
                     .foregroundStyle(NotiColor.textMuted)
                     .accessibilityIdentifier("devices.code")
+                    .transition(NotiMotion.inlinePresence(reduceMotion: reduceMotion))
             }
         }
         .frame(maxWidth: .infinity, minHeight: 74)
@@ -252,6 +283,7 @@ struct ConnectDeviceSheet: View {
                 lineWidth: hairline
             )
         )
+        .animation(NotiMotion.swap(reduceMotion: reduceMotion), value: displayState)
     }
 
     // MARK: - Linked Devices Section
@@ -274,16 +306,24 @@ struct ConnectDeviceSheet: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(NotiMetrics.cardPadding)
                 .notiPanel()
+                .transition(NotiMotion.inlinePresence(reduceMotion: reduceMotion))
             } else {
                 TimelineView(.periodic(from: .now, by: 60)) { context in
                     VStack(spacing: NotiMetrics.spacingSM) {
                         ForEach(appModel.linkedDevices) { device in
                             deviceRow(device, now: context.date)
+                                .transition(NotiMotion.contentSwap(reduceMotion: reduceMotion))
                         }
                     }
+                    .animation(
+                        NotiMotion.list(reduceMotion: reduceMotion),
+                        value: appModel.linkedDevices.map(\.id)
+                    )
                 }
+                .transition(NotiMotion.contentSwap(reduceMotion: reduceMotion))
             }
         }
+        .animation(NotiMotion.swap(reduceMotion: reduceMotion), value: appModel.linkedDevices.isEmpty)
     }
 
     private func deviceRow(_ device: LinkedDevice, now: Date) -> some View {
@@ -337,7 +377,7 @@ struct ConnectDeviceSheet: View {
                         .overlay(Rectangle().strokeBorder(NotiColor.statusRed, lineWidth: hairline))
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.notiPress())
                 .disabled(isUnlinking)
                 .accessibilityIdentifier("devices.unlink.\(device.platform)")
                 .accessibilityLabel(L10n.format("a11y.unlinkDevice", device.displayName))

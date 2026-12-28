@@ -21,6 +21,7 @@ struct ChannelRowView: View {
     @State private var copyFeedback = CopyFeedbackState()
     @GestureState private var dragState: SwipeDragState = .inactive
     @State private var suppressTap = false
+    @State private var settleVelocity: CGFloat = 0
 
     @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -54,9 +55,14 @@ struct ChannelRowView: View {
                 .simultaneousGesture(horizontalSwipeGesture)
         }
         .clipped()
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: isOpen)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: dragState == .inactive)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: copyFeedback.isCopied)
+        .animation(
+            NotiMotion.swipeSettle(reduceMotion: reduceMotion, initialVelocity: settleVelocity),
+            value: isOpen
+        )
+        .animation(
+            NotiMotion.swipeSettle(reduceMotion: reduceMotion, initialVelocity: settleVelocity),
+            value: dragState == .inactive
+        )
         .onChange(of: dragState) { oldValue, newValue in
             if case .horizontal = oldValue, newValue == .inactive {
                 Task { @MainActor in
@@ -74,6 +80,7 @@ struct ChannelRowView: View {
     private var swipeActionsTray: some View {
         HStack(spacing: 0) {
             Button {
+                settleVelocity = 0
                 openSwipeToken = nil
                 onSnooze()
             } label: {
@@ -85,9 +92,10 @@ struct ChannelRowView: View {
                     .background(NotiColor.statusYellow)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.notiPress(.solidFill))
 
             Button {
+                settleVelocity = 0
                 openSwipeToken = nil
                 onDelete()
             } label: {
@@ -99,7 +107,7 @@ struct ChannelRowView: View {
                     .background(NotiColor.statusRed)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.notiPress(.solidFill))
         }
         .accessibilityHidden(true)
     }
@@ -178,8 +186,10 @@ struct ChannelRowView: View {
                         SnoozeCalculator.untilText(until, timeZone: .current),
                         accent: NotiColor.statusYellow
                     )
+                    .transition(NotiMotion.inlinePresence(reduceMotion: reduceMotion))
                 }
             }
+            .animation(NotiMotion.state(reduceMotion: reduceMotion), value: isSnoozed)
         } else {
             HStack(alignment: .center, spacing: NotiMetrics.spacingSM) {
                 channelNameText
@@ -190,9 +200,11 @@ struct ChannelRowView: View {
                         accent: NotiColor.statusYellow
                     )
                     .fixedSize()
+                    .transition(NotiMotion.inlinePresence(reduceMotion: reduceMotion))
                 }
             }
             .frame(minHeight: 22, alignment: .leading)
+            .animation(NotiMotion.state(reduceMotion: reduceMotion), value: isSnoozed)
         }
     }
 
@@ -222,11 +234,13 @@ struct ChannelRowView: View {
                     }
                     .foregroundStyle(NotiColor.statusGreen)
                     .padding(.horizontal, NotiMetrics.spacingSM)
+                    .transition(NotiMotion.inlinePresence(reduceMotion: reduceMotion))
                 } else {
                     Image(systemName: "doc.on.doc")
                         .font(.system(size: 15, weight: .medium))
                         .foregroundStyle(NotiColor.textPrimary)
                         .padding(.horizontal, NotiMetrics.spacingMD)
+                        .transition(NotiMotion.inlinePresence(reduceMotion: reduceMotion))
                 }
             }
             .frame(minWidth: 52, maxHeight: .infinity)
@@ -238,8 +252,9 @@ struct ChannelRowView: View {
                 )
             )
             .contentShape(Rectangle())
+            .animation(NotiMotion.state(reduceMotion: reduceMotion), value: copyFeedback.isCopied)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.notiPress())
         .accessibilityIdentifier("channel.copy.\(channel.name)")
         .accessibilityLabel(
             copyFeedback.isCopied
@@ -290,8 +305,17 @@ struct ChannelRowView: View {
 
                 let base: CGFloat = isOpen ? -totalActionsWidth : 0
                 let projected = base + value.predictedEndTranslation.width
-                let actual = base + value.translation.width
-                if projected < -totalActionsWidth * 0.45 || actual < -totalActionsWidth * 0.5 {
+                let actual = min(0, max(-totalActionsWidth - 20, base + value.translation.width))
+                let willOpen = projected < -totalActionsWidth * 0.45 || actual < -totalActionsWidth * 0.5
+                let target: CGFloat = willOpen ? -totalActionsWidth : 0
+                let remaining = target - actual
+                if abs(remaining) > 1 {
+                    settleVelocity = min(max(value.velocity.width / remaining, -12), 12)
+                } else {
+                    settleVelocity = 0
+                }
+
+                if willOpen {
                     openSwipeToken = channel.hookToken
                 } else if isOpen {
                     openSwipeToken = nil
@@ -344,6 +368,6 @@ private struct ChannelRowPressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .background(configuration.isPressed ? NotiColor.bgSurfaceActive : Color.clear)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.08), value: configuration.isPressed)
+            .animation(NotiMotion.press(reduceMotion: reduceMotion), value: configuration.isPressed)
     }
 }

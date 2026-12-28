@@ -25,7 +25,7 @@ struct MacSubPanelHeader: View {
                     .frame(width: NotiMetrics.macHitTarget, height: NotiMetrics.macHitTarget)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.notiPress())
             .accessibilityLabel(L10n.string("action.back"))
 
             VStack(alignment: .leading, spacing: 1) {
@@ -57,6 +57,7 @@ struct MacCreatePanel: View {
 
     @Environment(AppModel.self) private var appModel
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var name = ""
     @State private var isSubmitting = false
@@ -86,11 +87,16 @@ struct MacCreatePanel: View {
             NotiHairlineDivider()
 
             ScrollView {
-                if let channel = createdChannel {
-                    stepTwo(channel)
-                } else {
-                    stepOne
+                Group {
+                    if let channel = createdChannel {
+                        stepTwo(channel)
+                            .transition(NotiMotion.stepForward(reduceMotion: reduceMotion))
+                    } else {
+                        stepOne
+                            .transition(NotiMotion.stepForward(reduceMotion: reduceMotion))
+                    }
                 }
+                .animation(NotiMotion.swap(reduceMotion: reduceMotion), value: createdChannel != nil)
             }
         }
         // Not in onAppear: the field is not in the window yet then, and with full keyboard access the focus would go
@@ -134,12 +140,14 @@ struct MacCreatePanel: View {
                     lineWidth: hairline
                 )
             )
+            .animation(NotiMotion.state(reduceMotion: reduceMotion), value: isNameFocused)
             .accessibilityIdentifier("create.name")
 
             if let submitError {
                 NotiErrorBanner(message: submitError) {
                     self.submitError = nil
                 }
+                .transition(NotiMotion.banner(reduceMotion: reduceMotion))
             }
 
             Button {
@@ -149,14 +157,17 @@ struct MacCreatePanel: View {
                     if isSubmitting {
                         ProgressView()
                             .controlSize(.small)
+                            .transition(NotiMotion.inlinePresence(reduceMotion: reduceMotion))
                     }
                     Text(L10n.string("action.create"))
                 }
+                .animation(NotiMotion.state(reduceMotion: reduceMotion), value: isSubmitting)
             }
             .buttonStyle(NotiMacPrimaryButtonStyle(fullWidth: true, height: 32))
             .disabled(trimmedName.isEmpty || isSubmitting)
             .accessibilityIdentifier("create.submit")
         }
+        .animation(NotiMotion.swap(reduceMotion: reduceMotion), value: submitError != nil)
         .padding(14)
     }
 
@@ -186,6 +197,7 @@ struct MacCreatePanel: View {
                 NotiErrorBanner(message: testError) {
                     self.testError = nil
                 }
+                .transition(NotiMotion.banner(reduceMotion: reduceMotion))
             }
 
             VStack(spacing: 8) {
@@ -195,12 +207,24 @@ struct MacCreatePanel: View {
                     Text(copyFeedback.isCopied ? L10n.string("action.copied") : L10n.string("action.copyUrl"))
                 }
                 .buttonStyle(NotiMacPrimaryButtonStyle(fullWidth: true, height: 32))
+                .animation(NotiMotion.state(reduceMotion: reduceMotion), value: copyFeedback.isCopied)
                 .accessibilityIdentifier("create.copy")
 
                 Button {
                     sendTest(to: channel)
                 } label: {
-                    Text(testSent ? L10n.string("action.testSent") : L10n.string("action.testPing"))
+                    HStack(spacing: 5) {
+                        if isSendingTest {
+                            ProgressView()
+                                .controlSize(.mini)
+                                .transition(NotiMotion.inlinePresence(reduceMotion: reduceMotion))
+                        } else if testSent {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 10, weight: .bold))
+                                .transition(NotiMotion.inlinePresence(reduceMotion: reduceMotion))
+                        }
+                        Text(testSent ? L10n.string("action.testSent") : L10n.string("action.testPing"))
+                    }
                 }
                 .buttonStyle(
                     NotiMacOutlinedButtonStyle(
@@ -210,6 +234,8 @@ struct MacCreatePanel: View {
                         height: 30
                     )
                 )
+                .animation(NotiMotion.state(reduceMotion: reduceMotion), value: isSendingTest)
+                .animation(NotiMotion.state(reduceMotion: reduceMotion), value: testSent)
                 .disabled(isSendingTest)
                 .accessibilityIdentifier("create.test")
 
@@ -220,6 +246,7 @@ struct MacCreatePanel: View {
                 .accessibilityIdentifier("create.done")
             }
         }
+        .animation(NotiMotion.swap(reduceMotion: reduceMotion), value: testError != nil)
         .padding(14)
     }
 
@@ -232,7 +259,10 @@ struct MacCreatePanel: View {
 
         Task {
             do {
-                createdChannel = try await appModel.createChannel(name: candidate)
+                let channel = try await appModel.createChannel(name: candidate)
+                withAnimation(NotiMotion.swap(reduceMotion: reduceMotion)) {
+                    createdChannel = channel
+                }
             } catch {
                 submitError = error.localizedDescription
             }
@@ -276,6 +306,7 @@ struct MacSnoozePanel: View {
     let onBack: () -> Void
 
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var title: String {
         switch target {
@@ -322,6 +353,7 @@ struct MacSnoozePanel: View {
                         }
                         .padding(.horizontal, 12)
                         .padding(.vertical, 10)
+                        .transition(NotiMotion.inlinePresence(reduceMotion: reduceMotion))
 
                         NotiHairlineDivider()
                     }
@@ -369,7 +401,7 @@ struct MacSnoozePanel: View {
                             }
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.notiPress())
                         .accessibilityIdentifier("\(identifierPrefix).\(preset.rawValue)")
                         .accessibilityAddTraits(isOffSelected ? .isSelected : [])
 
@@ -380,6 +412,7 @@ struct MacSnoozePanel: View {
 
                     Spacer(minLength: 0)
                 }
+                .animation(NotiMotion.state(reduceMotion: reduceMotion), value: isActive)
             }
         }
     }
@@ -393,6 +426,7 @@ struct MacPairPanel: View {
 
     @Environment(AppModel.self) private var appModel
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var codeInput = ""
     @State private var isSubmitting = false
@@ -453,12 +487,15 @@ struct MacPairPanel: View {
                             lineWidth: hairline
                         )
                     )
+                    .animation(NotiMotion.state(reduceMotion: reduceMotion), value: isCodeFocused)
+                    .animation(NotiMotion.state(reduceMotion: reduceMotion), value: errorMessage != nil)
                     .accessibilityIdentifier("mac.pair.code")
 
                     if let errorMessage {
                         NotiErrorBanner(message: errorMessage) {
                             self.errorMessage = nil
                         }
+                        .transition(NotiMotion.banner(reduceMotion: reduceMotion))
                     }
 
                     Button {
@@ -468,14 +505,17 @@ struct MacPairPanel: View {
                             if isSubmitting {
                                 ProgressView()
                                     .controlSize(.small)
+                                    .transition(NotiMotion.inlinePresence(reduceMotion: reduceMotion))
                             }
                             Text(L10n.string("mac.pair.submit"))
                         }
+                        .animation(NotiMotion.state(reduceMotion: reduceMotion), value: isSubmitting)
                     }
                     .buttonStyle(NotiMacPrimaryButtonStyle(fullWidth: true, height: 34))
                     .disabled(!canSubmit)
                     .accessibilityIdentifier("mac.pair.submit")
                 }
+                .animation(NotiMotion.swap(reduceMotion: reduceMotion), value: errorMessage != nil)
                 .padding(14)
             }
         }
@@ -513,6 +553,7 @@ struct MacDevicesPanel: View {
 
     @Environment(AppModel.self) private var appModel
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: 0) {
@@ -525,6 +566,7 @@ struct MacDevicesPanel: View {
                         NotiErrorBanner(message: errorMessage) {
                             appModel.errorMessage = nil
                         }
+                        .transition(NotiMotion.banner(reduceMotion: reduceMotion))
                     }
 
                     Text(L10n.string("devices.listSection"))
@@ -535,8 +577,13 @@ struct MacDevicesPanel: View {
                         VStack(spacing: 6) {
                             ForEach(appModel.linkedDevices) { device in
                                 deviceRow(device, now: context.date)
+                                    .transition(NotiMotion.contentSwap(reduceMotion: reduceMotion))
                             }
                         }
+                        .animation(
+                            NotiMotion.list(reduceMotion: reduceMotion),
+                            value: appModel.linkedDevices.map(\.id)
+                        )
                     }
 
                     Button(action: onOpenPair) {
@@ -552,6 +599,7 @@ struct MacDevicesPanel: View {
                     )
                     .padding(.top, 4)
                 }
+                .animation(NotiMotion.swap(reduceMotion: reduceMotion), value: appModel.errorMessage != nil)
                 .padding(12)
             }
         }

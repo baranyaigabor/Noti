@@ -8,8 +8,10 @@ struct MacDetailView: View {
     let onRequestDelete: (LocalChannel) -> Void
 
     @Environment(AppModel.self) private var appModel
+    @Environment(MacShell.self) private var macShell
     @Environment(\.openURL) private var openURL
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var events: [LocalEvent] = []
     @State private var selectedPreset: SnoozePreset?
@@ -37,12 +39,14 @@ struct MacDetailView: View {
                             NotiErrorBanner(message: errorMessage) {
                                 appModel.errorMessage = nil
                             }
+                            .transition(NotiMotion.banner(reduceMotion: reduceMotion))
                         }
 
                         if let testError {
                             NotiErrorBanner(message: testError) {
                                 self.testError = nil
                             }
+                            .transition(NotiMotion.banner(reduceMotion: reduceMotion))
                         }
 
                         webhookSection(channel)
@@ -50,13 +54,17 @@ struct MacDetailView: View {
                         eventsSection
                         deleteSection(channel)
                     }
+                    .animation(NotiMotion.swap(reduceMotion: reduceMotion), value: appModel.errorMessage != nil)
+                    .animation(NotiMotion.swap(reduceMotion: reduceMotion), value: testError != nil)
                     .padding(12)
                 }
             } else {
                 Spacer()
             }
         }
-        .task(id: appModel.revision) {
+        .task(id: [appModel.revision, macShell.isPanelOpen ? 1 : 0]) {
+            // Loading events marks them as read. While the panel fades out nobody sees them.
+            guard macShell.isPanelOpen else { return }
             events = await appModel.events(for: hookToken)
             syncSelectedPresetWithChannel()
         }
@@ -78,7 +86,7 @@ struct MacDetailView: View {
                     .frame(width: NotiMetrics.macHitTarget, height: NotiMetrics.macHitTarget)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.notiPress())
             .accessibilityIdentifier("detail.back")
             .accessibilityLabel(L10n.string("action.back"))
 
@@ -132,6 +140,7 @@ struct MacDetailView: View {
                             .lineLimit(1)
                     }
                     .buttonStyle(NotiMacPrimaryButtonStyle(chamfer: 0, fullWidth: true, height: NotiMetrics.macHitTarget))
+                    .animation(NotiMotion.state(reduceMotion: reduceMotion), value: urlCopy.isCopied)
                     .accessibilityIdentifier("detail.copyUrl")
 
                     Button {
@@ -147,14 +156,26 @@ struct MacDetailView: View {
                             fullWidth: true
                         )
                     )
+                    .animation(NotiMotion.state(reduceMotion: reduceMotion), value: curlCopy.isCopied)
                     .accessibilityIdentifier("detail.copyCurl")
                 }
 
                 Button {
                     sendTest(to: channel)
                 } label: {
-                    Text(testSent ? L10n.string("action.testSent") : L10n.string("action.testPing"))
-                        .lineLimit(1)
+                    HStack(spacing: 5) {
+                        if isSendingTest {
+                            ProgressView()
+                                .controlSize(.mini)
+                                .transition(NotiMotion.inlinePresence(reduceMotion: reduceMotion))
+                        } else if testSent {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 10, weight: .bold))
+                                .transition(NotiMotion.inlinePresence(reduceMotion: reduceMotion))
+                        }
+                        Text(testSent ? L10n.string("action.testSent") : L10n.string("action.testPing"))
+                            .lineLimit(1)
+                    }
                 }
                 .buttonStyle(
                     NotiMacOutlinedButtonStyle(
@@ -163,6 +184,8 @@ struct MacDetailView: View {
                         fullWidth: true
                     )
                 )
+                .animation(NotiMotion.state(reduceMotion: reduceMotion), value: isSendingTest)
+                .animation(NotiMotion.state(reduceMotion: reduceMotion), value: testSent)
                 .disabled(isSendingTest)
             }
             .padding(10)
@@ -191,11 +214,14 @@ struct MacDetailView: View {
                             accent: NotiColor.statusYellow,
                             showsDot: true
                         )
+                        .transition(NotiMotion.inlinePresence(reduceMotion: reduceMotion))
                         Text(SnoozeCalculator.remainingText(until, now: context.date))
                             .notiBadgeTextStyle()
                             .foregroundStyle(NotiColor.statusYellow)
+                            .transition(NotiMotion.inlinePresence(reduceMotion: reduceMotion))
                     }
                 }
+                .animation(NotiMotion.state(reduceMotion: reduceMotion), value: isSnoozed)
 
                 NotiFlowLayout(horizontalSpacing: 6, verticalSpacing: 6) {
                     ForEach(SnoozePreset.allCases) { preset in
@@ -234,6 +260,7 @@ struct MacDetailView: View {
                         lineWidth: hairline
                     )
                 )
+                .animation(NotiMotion.state(reduceMotion: reduceMotion), value: isUnknownActivePreset)
             }
         }
     }
@@ -253,16 +280,24 @@ struct MacDetailView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(10)
                     .notiPanel()
+                    .transition(NotiMotion.contentSwap(reduceMotion: reduceMotion))
             } else {
                 TimelineView(.periodic(from: .now, by: 30)) { context in
                     LazyVStack(spacing: 6) {
                         ForEach(Array(events.prefix(20).enumerated()), id: \.element.id) { index, event in
                             eventRow(event, index: index, now: context.date)
+                                .transition(NotiMotion.contentSwap(reduceMotion: reduceMotion))
                         }
                     }
+                    .animation(
+                        NotiMotion.list(reduceMotion: reduceMotion),
+                        value: events.prefix(20).map(\.id)
+                    )
                 }
+                .transition(NotiMotion.contentSwap(reduceMotion: reduceMotion))
             }
         }
+        .animation(NotiMotion.swap(reduceMotion: reduceMotion), value: events.isEmpty)
     }
 
     @ViewBuilder
@@ -312,7 +347,7 @@ struct MacDetailView: View {
             } label: {
                 rowBody
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.notiPress())
             .accessibilityIdentifier("detail.event.\(index)")
             .accessibilityHint(L10n.string("detail.openLink"))
         } else {

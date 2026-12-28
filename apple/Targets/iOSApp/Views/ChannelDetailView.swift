@@ -11,6 +11,7 @@ struct ChannelDetailView: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.displayScale) private var displayScale
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var events: [LocalEvent] = []
     @State private var selectedPreset: SnoozePreset?
@@ -41,6 +42,7 @@ struct ChannelDetailView: View {
                                 NotiErrorBanner(message: errorMessage) {
                                     appModel.errorMessage = nil
                                 }
+                                .transition(NotiMotion.banner(reduceMotion: reduceMotion))
                             }
 
                             webhookSection(channel)
@@ -48,6 +50,7 @@ struct ChannelDetailView: View {
                             eventsSection
                             deleteSection
                         }
+                        .animation(NotiMotion.swap(reduceMotion: reduceMotion), value: appModel.errorMessage != nil)
                         .padding(.horizontal, NotiMetrics.screenHorizontalPadding)
                         .padding(.vertical, NotiMetrics.spacingLG)
                     }
@@ -92,7 +95,7 @@ struct ChannelDetailView: View {
                     .foregroundStyle(NotiColor.textPrimary)
                     .notiMinHitTarget()
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.notiPress())
             .accessibilityIdentifier("detail.back")
             .accessibilityLabel(L10n.string("action.back"))
 
@@ -163,6 +166,7 @@ struct ChannelDetailView: View {
                 if urlCopyFeedback.isCopied {
                     Image(systemName: "checkmark")
                         .font(.system(size: 12, weight: .bold))
+                        .transition(NotiMotion.inlinePresence(reduceMotion: reduceMotion))
                 }
                 Text(
                     urlCopyFeedback.isCopied
@@ -172,6 +176,7 @@ struct ChannelDetailView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
             }
+            .animation(NotiMotion.state(reduceMotion: reduceMotion), value: urlCopyFeedback.isCopied)
         }
         .buttonStyle(.notiPrimary(chamfer: 0, fullWidth: true))
         .accessibilityIdentifier("detail.copyUrl")
@@ -185,6 +190,7 @@ struct ChannelDetailView: View {
                 if curlCopyFeedback.isCopied {
                     Image(systemName: "checkmark")
                         .font(.system(size: 12, weight: .bold))
+                        .transition(NotiMotion.inlinePresence(reduceMotion: reduceMotion))
                 }
                 Text(
                     curlCopyFeedback.isCopied
@@ -202,6 +208,7 @@ struct ChannelDetailView: View {
                 fullWidth: true
             )
         )
+        .animation(NotiMotion.state(reduceMotion: reduceMotion), value: curlCopyFeedback.isCopied)
         .accessibilityIdentifier("detail.copyCurl")
     }
 
@@ -226,11 +233,14 @@ struct ChannelDetailView: View {
                             accent: NotiColor.statusYellow,
                             showsDot: true
                         )
+                        .transition(NotiMotion.inlinePresence(reduceMotion: reduceMotion))
                         Text(SnoozeCalculator.remainingText(until, now: context.date))
                             .notiBadgeTextStyle()
                             .foregroundStyle(NotiColor.statusYellow)
+                            .transition(NotiMotion.inlinePresence(reduceMotion: reduceMotion))
                     }
                 }
+                .animation(NotiMotion.state(reduceMotion: reduceMotion), value: isSnoozed)
 
                 NotiFlowLayout(horizontalSpacing: NotiMetrics.spacingSM, verticalSpacing: NotiMetrics.spacingXS) {
                     ForEach(SnoozePreset.allCases) { preset in
@@ -277,8 +287,10 @@ struct ChannelDetailView: View {
                         Rectangle()
                             .fill(NotiColor.statusYellow)
                             .frame(width: max(2, hairline * 2))
+                            .transition(NotiMotion.inlinePresence(reduceMotion: reduceMotion))
                     }
                 }
+                .animation(NotiMotion.state(reduceMotion: reduceMotion), value: isUnknownActivePreset)
             }
         }
     }
@@ -342,16 +354,21 @@ struct ChannelDetailView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(NotiMetrics.cardPadding)
                     .notiPanel()
+                    .transition(NotiMotion.contentSwap(reduceMotion: reduceMotion))
             } else {
                 TimelineView(.periodic(from: .now, by: 30)) { context in
                     LazyVStack(spacing: NotiMetrics.spacingSM) {
                         ForEach(Array(events.enumerated()), id: \.element.id) { index, event in
                             eventRow(event, index: index, now: context.date)
+                                .transition(NotiMotion.contentSwap(reduceMotion: reduceMotion))
                         }
                     }
+                    .animation(NotiMotion.list(reduceMotion: reduceMotion), value: events.map(\.id))
                 }
+                .transition(NotiMotion.contentSwap(reduceMotion: reduceMotion))
             }
         }
+        .animation(NotiMotion.swap(reduceMotion: reduceMotion), value: events.isEmpty)
     }
 
     @ViewBuilder
@@ -401,7 +418,7 @@ struct ChannelDetailView: View {
             } label: {
                 rowBody
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.notiPress())
             .accessibilityIdentifier("detail.event.\(index)")
             .accessibilityLabel(eventAccessibilityLabel(event, now: now))
             .accessibilityHint(L10n.string("detail.openLink"))
@@ -436,9 +453,11 @@ struct ChannelDetailView: View {
                     ProgressView()
                         .controlSize(.small)
                         .tint(NotiColor.statusRed)
+                        .transition(NotiMotion.inlinePresence(reduceMotion: reduceMotion))
                 }
                 Text(L10n.string("action.deleteChannel"))
             }
+            .animation(NotiMotion.state(reduceMotion: reduceMotion), value: isDeleting)
         }
         .buttonStyle(.notiDestructive())
         .disabled(isDeleting)

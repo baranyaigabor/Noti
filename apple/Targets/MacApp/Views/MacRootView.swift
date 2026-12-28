@@ -17,11 +17,24 @@ struct MacRootView: View {
     @Environment(AppModel.self) private var appModel
     @Environment(MacShell.self) private var macShell
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private enum ListDisplayMode: Equatable {
+        case empty
+        case filterEmpty
+        case list
+    }
 
     @State private var route: Route
     @State private var expandedRowToken: String?
     @State private var deleteTargetChannel: LocalChannel?
     @State private var unlinkTargetDevice: LinkedDevice?
+
+    private var listDisplayMode: ListDisplayMode {
+        if appModel.channels.isEmpty { return .empty }
+        if appModel.visibleChannels.isEmpty { return .filterEmpty }
+        return .list
+    }
 
     init(initialRoute: Route = .list) {
         _route = State(initialValue: initialRoute)
@@ -31,11 +44,12 @@ struct MacRootView: View {
         let hairline = NotiMetrics.hairline(for: displayScale)
 
         ZStack {
-            AmbientGridBackground()
-
             routeContent
         }
         .frame(width: 360, height: 480)
+        // Not inside the ZStack: a page that is leaving drops behind its siblings, so the opaque grid would hide it.
+        .background(AmbientGridBackground())
+        .clipped()
         .background(NotiColor.bgPrimary)
         .overlay(
             Rectangle()
@@ -45,11 +59,11 @@ struct MacRootView: View {
         .preferredColorScheme(.dark)
         .tint(NotiColor.textPrimary)
         .onChange(of: macShell.isPanelOpen) { _, isOpen in
-            if !isOpen, case .detail = route { goHome() }
+            if !isOpen, case .detail = route { leaveDetailAfterFade() }
         }
         .onChange(of: appModel.path) { _, newPath in
             if let token = newPath.last {
-                route = .detail(token)
+                navigate(to: .detail(token), animated: macShell.isPanelOpen)
             }
         }
         .onAppear {
@@ -121,6 +135,7 @@ struct MacRootView: View {
         switch route {
         case .list:
             listContent
+                .transition(NotiMotion.routeRoot(reduceMotion: reduceMotion))
 
         case .detail(let hookToken):
             MacDetailView(
@@ -130,9 +145,11 @@ struct MacRootView: View {
                     deleteTargetChannel = channel
                 }
             )
+            .transition(NotiMotion.routePage(reduceMotion: reduceMotion))
 
         case .create:
             MacCreatePanel(onDone: { goHome() })
+                .transition(NotiMotion.routePage(reduceMotion: reduceMotion))
 
         case .snooze(let target):
             MacSnoozePanel(
@@ -150,21 +167,24 @@ struct MacRootView: View {
                 },
                 onBack: { goHome() }
             )
+            .transition(NotiMotion.routePage(reduceMotion: reduceMotion))
 
         case .pair:
             MacPairPanel(
                 onLinked: { goHome() },
                 onBack: { goHome() }
             )
+            .transition(NotiMotion.routePage(reduceMotion: reduceMotion))
 
         case .devices:
             MacDevicesPanel(
-                onOpenPair: { route = .pair },
+                onOpenPair: { navigate(to: .pair) },
                 onRequestUnlink: { device in
                     unlinkTargetDevice = device
                 },
                 onBack: { goHome() }
             )
+            .transition(NotiMotion.routePage(reduceMotion: reduceMotion))
         }
     }
 
@@ -181,24 +201,35 @@ struct MacRootView: View {
                         NotiNotificationsDeniedBanner {
                             appModel.openNotificationSettings()
                         }
+                        .transition(NotiMotion.banner(reduceMotion: reduceMotion))
                     }
 
                     if let errorMessage = appModel.errorMessage {
                         NotiErrorBanner(message: errorMessage) {
                             appModel.errorMessage = nil
                         }
+                        .transition(NotiMotion.banner(reduceMotion: reduceMotion))
                     }
 
                     summaryBar
 
-                    if appModel.channels.isEmpty {
-                        emptyState
-                    } else if appModel.visibleChannels.isEmpty {
-                        filterEmptyState
-                    } else {
-                        channelList
+                    Group {
+                        switch listDisplayMode {
+                        case .empty:
+                            emptyState
+                                .transition(NotiMotion.contentSwap(reduceMotion: reduceMotion))
+                        case .filterEmpty:
+                            filterEmptyState
+                                .transition(NotiMotion.contentSwap(reduceMotion: reduceMotion))
+                        case .list:
+                            channelList
+                                .transition(NotiMotion.contentSwap(reduceMotion: reduceMotion))
+                        }
                     }
+                    .animation(NotiMotion.swap(reduceMotion: reduceMotion), value: listDisplayMode)
                 }
+                .animation(NotiMotion.swap(reduceMotion: reduceMotion), value: appModel.notificationsDenied)
+                .animation(NotiMotion.swap(reduceMotion: reduceMotion), value: appModel.errorMessage != nil)
                 .padding(12)
             }
 
@@ -232,7 +263,7 @@ struct MacRootView: View {
 
             Button {
                 expandedRowToken = nil
-                route = .create
+                navigate(to: .create)
             } label: {
                 Image(systemName: "plus")
                     .font(.system(size: 13, weight: .bold))
@@ -241,7 +272,7 @@ struct MacRootView: View {
                     .background(Rectangle().fill(NotiColor.actionPrimaryBg))
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.notiPress(.solidFill))
             .accessibilityIdentifier("list.add")
             .accessibilityLabel(L10n.string("a11y.addChannel"))
         }
@@ -259,7 +290,7 @@ struct MacRootView: View {
 
             Button {
                 expandedRowToken = nil
-                route = .snooze(.global)
+                navigate(to: .snooze(.global))
             } label: {
                 HStack(spacing: 5) {
                     Image(systemName: isActive ? "bell.slash.fill" : "bell.slash")
@@ -271,6 +302,7 @@ struct MacRootView: View {
                             .notiBadgeTextStyle()
                             .foregroundStyle(NotiColor.statusYellow)
                             .lineLimit(1)
+                            .transition(NotiMotion.inlinePresence(reduceMotion: reduceMotion))
                     }
                 }
                 .padding(.horizontal, isActive ? 8 : 0)
@@ -289,8 +321,9 @@ struct MacRootView: View {
                     )
                 )
                 .contentShape(Rectangle())
+                .animation(NotiMotion.state(reduceMotion: reduceMotion), value: isActive)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.notiPress())
             .accessibilityIdentifier("list.globalSnooze")
             .accessibilityLabel(
                 isActive && remaining != nil
@@ -332,7 +365,9 @@ struct MacRootView: View {
         let accent = NotiColor.level(level)
 
         return Button {
-            appModel.toggleFilter(filter)
+            withAnimation(NotiMotion.list(reduceMotion: reduceMotion)) {
+                appModel.toggleFilter(filter)
+            }
         } label: {
             HStack(spacing: 5) {
                 NotiStatusDot(level: level, size: 7)
@@ -340,6 +375,8 @@ struct MacRootView: View {
                     .font(.custom(NotiFonts.jetBrainsMonoBold, size: 13).monospacedDigit())
                     .foregroundStyle(isSelected ? accent : NotiColor.textPrimary)
                     .lineLimit(1)
+                    .contentTransition(reduceMotion ? .identity : .numericText())
+                    .animation(NotiMotion.state(reduceMotion: reduceMotion), value: count)
             }
             .padding(.horizontal, 8)
             .frame(minWidth: 42, minHeight: NotiMetrics.macHitTarget)
@@ -350,8 +387,9 @@ struct MacRootView: View {
                 Rectangle().strokeBorder(isSelected ? accent : Color.clear, lineWidth: hairline)
             )
             .contentShape(Rectangle())
+            .animation(NotiMotion.state(reduceMotion: reduceMotion), value: isSelected)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.notiPress())
         .accessibilityIdentifier(identifier)
         .accessibilityLabel(NotiStatusAccessibility.filterLabel(for: level, count: count))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -368,12 +406,14 @@ struct MacRootView: View {
                         now: context.date,
                         isMenuExpanded: expandedRowToken == channel.hookToken,
                         onToggleMenu: {
-                            expandedRowToken = expandedRowToken == channel.hookToken ? nil : channel.hookToken
+                            withAnimation(NotiMotion.list(reduceMotion: reduceMotion)) {
+                                expandedRowToken = expandedRowToken == channel.hookToken ? nil : channel.hookToken
+                            }
                         },
                         onOpen: {
                             expandedRowToken = nil
                             appModel.path = [channel.hookToken]
-                            route = .detail(channel.hookToken)
+                            navigate(to: .detail(channel.hookToken))
                         },
                         onSendTest: {
                             Task {
@@ -386,15 +426,20 @@ struct MacRootView: View {
                         },
                         onSnooze: {
                             expandedRowToken = nil
-                            route = .snooze(.channel(channel))
+                            navigate(to: .snooze(.channel(channel)))
                         },
                         onDelete: {
                             expandedRowToken = nil
                             deleteTargetChannel = channel
                         }
                     )
+                    .transition(NotiMotion.contentSwap(reduceMotion: reduceMotion))
                 }
             }
+            .animation(
+                NotiMotion.list(reduceMotion: reduceMotion),
+                value: appModel.visibleChannels.map(\.hookToken)
+            )
         }
     }
 
@@ -419,7 +464,7 @@ struct MacRootView: View {
             }
 
             Button {
-                route = .create
+                navigate(to: .create)
             } label: {
                 Text(L10n.string("action.newChannel"))
             }
@@ -439,7 +484,9 @@ struct MacRootView: View {
                 .foregroundStyle(NotiColor.textSecondary)
 
             Button {
-                appModel.filter = .all
+                withAnimation(NotiMotion.list(reduceMotion: reduceMotion)) {
+                    appModel.filter = .all
+                }
             } label: {
                 Text(L10n.string("filter.clear"))
             }
@@ -458,7 +505,7 @@ struct MacRootView: View {
         return HStack(spacing: 6) {
             Button {
                 expandedRowToken = nil
-                route = appModel.isLinked ? .devices : .pair
+                navigate(to: appModel.isLinked ? .devices : .pair)
             } label: {
                 HStack(spacing: 5) {
                     Image(systemName: "iphone")
@@ -476,7 +523,7 @@ struct MacRootView: View {
                 .frame(minHeight: NotiMetrics.macHitTarget)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.notiPress())
             .accessibilityIdentifier("mac.footer.devices")
 
             Spacer(minLength: 4)
@@ -499,6 +546,7 @@ struct MacRootView: View {
                             Image(systemName: "checkmark")
                                 .font(.system(size: 8, weight: .bold))
                                 .foregroundStyle(NotiColor.actionPrimaryFg)
+                                .transition(NotiMotion.inlinePresence(reduceMotion: reduceMotion))
                         }
                     }
 
@@ -510,8 +558,9 @@ struct MacRootView: View {
                 .padding(.horizontal, 6)
                 .frame(minHeight: NotiMetrics.macHitTarget)
                 .contentShape(Rectangle())
+                .animation(NotiMotion.state(reduceMotion: reduceMotion), value: macShell.launchAtLogin)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.notiPress())
             .accessibilityIdentifier("mac.footer.login")
             .accessibilityLabel(L10n.string("mac.footer.loginA11y"))
             .accessibilityAddTraits(macShell.launchAtLogin ? .isSelected : [])
@@ -531,7 +580,7 @@ struct MacRootView: View {
                     .frame(minHeight: NotiMetrics.macHitTarget)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.notiPress())
             .accessibilityIdentifier("mac.footer.quit")
         }
         .padding(.horizontal, 8)
@@ -541,8 +590,34 @@ struct MacRootView: View {
 
     // MARK: - Helpers
 
-    private func goHome() {
-        route = .list
+    private func navigate(to destination: Route, animated: Bool = true) {
+        if animated {
+            withAnimation(NotiMotion.route(reduceMotion: reduceMotion)) {
+                route = destination
+            }
+        } else {
+            route = destination
+        }
+    }
+
+    /// The panel closed on a channel. The channel stays drawn while the panel fades, so the list does not flash.
+    /// `MacDetailView` stops reading events as soon as the panel is closed.
+    private func leaveDetailAfterFade() {
+        appModel.path = []
+        Task {
+            try? await Task.sleep(for: .milliseconds(150))
+            if !macShell.isPanelOpen, case .detail = route { goHome(animated: false) }
+        }
+    }
+
+    private func goHome(animated: Bool = true) {
+        if animated {
+            withAnimation(NotiMotion.route(reduceMotion: reduceMotion)) {
+                route = .list
+            }
+        } else {
+            route = .list
+        }
         if !appModel.path.isEmpty {
             appModel.path = []
         }
@@ -555,7 +630,9 @@ struct MacRootView: View {
             return true
         }
         if expandedRowToken != nil {
-            expandedRowToken = nil
+            withAnimation(NotiMotion.list(reduceMotion: reduceMotion)) {
+                expandedRowToken = nil
+            }
             return true
         }
         return false

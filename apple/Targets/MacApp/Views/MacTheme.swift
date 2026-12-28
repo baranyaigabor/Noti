@@ -76,7 +76,8 @@ struct NotiMacPrimaryButtonStyle: ButtonStyle {
             .overlay(shape.strokeBorder(border, lineWidth: hairline))
             .contentShape(shape)
             .onHover { hovering in isHovered = hovering }
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.08), value: isPressed)
+            .animation(NotiMotion.press(reduceMotion: reduceMotion), value: isPressed)
+            .animation(NotiMotion.press(reduceMotion: reduceMotion), value: isHovered)
     }
 }
 
@@ -118,7 +119,8 @@ struct NotiMacOutlinedButtonStyle: ButtonStyle {
             .overlay(Rectangle().strokeBorder(stroke, lineWidth: hairline))
             .contentShape(Rectangle())
             .onHover { hovering in isHovered = hovering }
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.08), value: isPressed)
+            .animation(NotiMotion.press(reduceMotion: reduceMotion), value: isPressed)
+            .animation(NotiMotion.press(reduceMotion: reduceMotion), value: isHovered)
     }
 }
 
@@ -162,7 +164,9 @@ struct NotiMacChipButtonStyle: ButtonStyle {
             .overlay(Rectangle().strokeBorder(stroke, lineWidth: hairline))
             .contentShape(Rectangle())
             .onHover { hovering in isHovered = hovering }
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.08), value: isPressed)
+            .animation(NotiMotion.press(reduceMotion: reduceMotion), value: isPressed)
+            .animation(NotiMotion.press(reduceMotion: reduceMotion), value: isHovered)
+            .animation(NotiMotion.state(reduceMotion: reduceMotion), value: isSelected)
     }
 }
 

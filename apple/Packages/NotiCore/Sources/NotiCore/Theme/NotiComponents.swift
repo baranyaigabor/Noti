@@ -7,6 +7,8 @@ public struct NotiStatusDot: View {
     public let color: Color
     public let size: CGFloat
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     public init(color: Color, size: CGFloat = NotiMetrics.dot) {
         self.color = color
         self.size = size
@@ -26,6 +28,7 @@ public struct NotiStatusDot: View {
         Rectangle()
             .fill(color)
             .frame(width: size, height: size)
+            .animation(NotiMotion.state(reduceMotion: reduceMotion), value: color)
             .accessibilityHidden(true)
     }
 }

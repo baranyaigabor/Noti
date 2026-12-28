@@ -7,6 +7,19 @@ struct ChannelListView: View {
     @Environment(AppModel.self) private var appModel
     @Environment(\.displayScale) private var displayScale
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private enum ListDisplayMode: Equatable {
+        case empty
+        case filterEmpty
+        case list
+    }
+
+    private var listDisplayMode: ListDisplayMode {
+        if appModel.channels.isEmpty { return .empty }
+        if appModel.visibleChannels.isEmpty { return .filterEmpty }
+        return .list
+    }
 
     @State private var openSwipeToken: String?
     @State private var showingCreateSheet = false
@@ -30,24 +43,35 @@ struct ChannelListView: View {
                             NotiNotificationsDeniedBanner {
                                 appModel.openNotificationSettings()
                             }
+                            .transition(NotiMotion.banner(reduceMotion: reduceMotion))
                         }
 
                         if let errorMessage = appModel.errorMessage {
                             NotiErrorBanner(message: errorMessage) {
                                 appModel.errorMessage = nil
                             }
+                            .transition(NotiMotion.banner(reduceMotion: reduceMotion))
                         }
 
                         summaryBar
 
-                        if appModel.channels.isEmpty {
-                            emptyState
-                        } else if appModel.visibleChannels.isEmpty {
-                            filterEmptyState
-                        } else {
-                            channelList
+                        Group {
+                            switch listDisplayMode {
+                            case .empty:
+                                emptyState
+                                    .transition(NotiMotion.contentSwap(reduceMotion: reduceMotion))
+                            case .filterEmpty:
+                                filterEmptyState
+                                    .transition(NotiMotion.contentSwap(reduceMotion: reduceMotion))
+                            case .list:
+                                channelList
+                                    .transition(NotiMotion.contentSwap(reduceMotion: reduceMotion))
+                            }
                         }
+                        .animation(NotiMotion.swap(reduceMotion: reduceMotion), value: listDisplayMode)
                     }
+                    .animation(NotiMotion.swap(reduceMotion: reduceMotion), value: appModel.notificationsDenied)
+                    .animation(NotiMotion.swap(reduceMotion: reduceMotion), value: appModel.errorMessage != nil)
                     .padding(.horizontal, NotiMetrics.screenHorizontalPadding)
                     .padding(.top, NotiMetrics.spacingMD)
                     .padding(.bottom, NotiMetrics.spacingXL)
@@ -151,7 +175,7 @@ struct ChannelListView: View {
                         .background(Rectangle().fill(NotiColor.actionPrimaryBg))
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.notiPress(.solidFill))
                 .accessibilityIdentifier("list.add")
                 .accessibilityLabel(L10n.string("a11y.addChannel"))
             }
@@ -178,8 +202,9 @@ struct ChannelListView: View {
                     )
                 )
                 .contentShape(Rectangle())
+                .animation(NotiMotion.state(reduceMotion: reduceMotion), value: appModel.isLinked)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.notiPress())
         .accessibilityIdentifier("list.devices")
         .accessibilityLabel(
             appModel.isLinked
@@ -209,6 +234,7 @@ struct ChannelListView: View {
                             .notiBadgeTextStyle()
                             .foregroundStyle(NotiColor.statusYellow)
                             .lineLimit(1)
+                            .transition(NotiMotion.inlinePresence(reduceMotion: reduceMotion))
                     }
                 }
                 .padding(.horizontal, isActive ? NotiMetrics.spacingMD : NotiMetrics.spacingSM)
@@ -227,8 +253,9 @@ struct ChannelListView: View {
                     )
                 )
                 .contentShape(Rectangle())
+                .animation(NotiMotion.state(reduceMotion: reduceMotion), value: isActive)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.notiPress())
             .accessibilityIdentifier("list.globalSnooze")
             .accessibilityLabel(
                 isActive && remaining != nil
@@ -311,7 +338,9 @@ struct ChannelListView: View {
                 openSwipeToken = nil
                 return
             }
-            appModel.toggleFilter(filter)
+            withAnimation(NotiMotion.list(reduceMotion: reduceMotion)) {
+                appModel.toggleFilter(filter)
+            }
         } label: {
             HStack(spacing: 6) {
                 NotiStatusDot(level: level)
@@ -319,6 +348,8 @@ struct ChannelListView: View {
                     .font(.notiCounter)
                     .foregroundStyle(isSelected ? accent : NotiColor.textPrimary)
                     .lineLimit(1)
+                    .contentTransition(reduceMotion ? .identity : .numericText())
+                    .animation(NotiMotion.state(reduceMotion: reduceMotion), value: count)
             }
             .padding(.horizontal, NotiMetrics.spacingSM)
             .frame(minWidth: NotiMetrics.minHitTarget, minHeight: NotiMetrics.minHitTarget)
@@ -334,8 +365,9 @@ struct ChannelListView: View {
                 )
             )
             .contentShape(Rectangle())
+            .animation(NotiMotion.state(reduceMotion: reduceMotion), value: isSelected)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.notiPress())
         .accessibilityIdentifier(identifier)
         .accessibilityLabel(NotiStatusAccessibility.filterLabel(for: level, count: count))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -361,8 +393,13 @@ struct ChannelListView: View {
                             deleteTargetChannel = channel
                         }
                     )
+                    .transition(NotiMotion.contentSwap(reduceMotion: reduceMotion))
                 }
             }
+            .animation(
+                NotiMotion.list(reduceMotion: reduceMotion),
+                value: appModel.visibleChannels.map(\.hookToken)
+            )
         }
     }
 
@@ -408,7 +445,9 @@ struct ChannelListView: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             Button {
-                appModel.filter = .all
+                withAnimation(NotiMotion.list(reduceMotion: reduceMotion)) {
+                    appModel.filter = .all
+                }
             } label: {
                 Text(L10n.string("filter.clear"))
             }

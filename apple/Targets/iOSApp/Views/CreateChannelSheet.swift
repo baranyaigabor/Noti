@@ -6,6 +6,7 @@ struct CreateChannelSheet: View {
     @Environment(AppModel.self) private var appModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var name = ""
     @State private var isSubmitting = false
@@ -32,10 +33,13 @@ struct CreateChannelSheet: View {
 
                 if let channel = createdChannel {
                     stepTwoContent(channel)
+                        .transition(NotiMotion.stepForward(reduceMotion: reduceMotion))
                 } else {
                     stepOneContent
+                        .transition(NotiMotion.stepForward(reduceMotion: reduceMotion))
                 }
             }
+            .animation(NotiMotion.swap(reduceMotion: reduceMotion), value: createdChannel != nil)
         }
         .scrollDismissesKeyboard(.interactively)
         .notiSheetChrome()
@@ -81,7 +85,7 @@ struct CreateChannelSheet: View {
                     .foregroundStyle(NotiColor.textPrimary)
                     .notiMinHitTarget()
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.notiPress())
             .accessibilityLabel(L10n.string("action.close"))
         }
         .padding(.leading, NotiMetrics.screenHorizontalPadding)
@@ -121,12 +125,14 @@ struct CreateChannelSheet: View {
                     lineWidth: hairline
                 )
             )
+            .animation(NotiMotion.state(reduceMotion: reduceMotion), value: isNameFocused)
             .accessibilityIdentifier("create.name")
 
             if let submitError {
                 NotiErrorBanner(message: submitError) {
                     self.submitError = nil
                 }
+                .transition(NotiMotion.banner(reduceMotion: reduceMotion))
             }
 
             Button {
@@ -137,14 +143,17 @@ struct CreateChannelSheet: View {
                         ProgressView()
                             .controlSize(.small)
                             .tint(NotiColor.actionPrimaryFg)
+                            .transition(NotiMotion.inlinePresence(reduceMotion: reduceMotion))
                     }
                     Text(L10n.string("action.create"))
                 }
+                .animation(NotiMotion.state(reduceMotion: reduceMotion), value: isSubmitting)
             }
             .buttonStyle(.notiPrimary())
             .disabled(trimmedName.isEmpty || isSubmitting)
             .accessibilityIdentifier("create.submit")
         }
+        .animation(NotiMotion.swap(reduceMotion: reduceMotion), value: submitError != nil)
         .padding(NotiMetrics.screenHorizontalPadding)
     }
 
@@ -176,6 +185,7 @@ struct CreateChannelSheet: View {
                 NotiErrorBanner(message: testError) {
                     self.testError = nil
                 }
+                .transition(NotiMotion.banner(reduceMotion: reduceMotion))
             }
 
             VStack(spacing: NotiMetrics.spacingSM) {
@@ -186,6 +196,7 @@ struct CreateChannelSheet: View {
                         if copyFeedback.isCopied {
                             Image(systemName: "checkmark")
                                 .font(.system(size: 13, weight: .bold))
+                                .transition(NotiMotion.inlinePresence(reduceMotion: reduceMotion))
                         }
                         Text(
                             copyFeedback.isCopied
@@ -193,6 +204,7 @@ struct CreateChannelSheet: View {
                                 : L10n.string("action.copyUrl")
                         )
                     }
+                    .animation(NotiMotion.state(reduceMotion: reduceMotion), value: copyFeedback.isCopied)
                 }
                 .buttonStyle(.notiPrimary())
                 .accessibilityIdentifier("create.copy")
@@ -205,9 +217,11 @@ struct CreateChannelSheet: View {
                             ProgressView()
                                 .controlSize(.small)
                                 .tint(NotiColor.textPrimary)
+                                .transition(NotiMotion.inlinePresence(reduceMotion: reduceMotion))
                         } else if testSent {
                             Image(systemName: "checkmark")
                                 .font(.system(size: 12, weight: .bold))
+                                .transition(NotiMotion.inlinePresence(reduceMotion: reduceMotion))
                         }
                         Text(
                             testSent
@@ -223,6 +237,8 @@ struct CreateChannelSheet: View {
                         fullWidth: true
                     )
                 )
+                .animation(NotiMotion.state(reduceMotion: reduceMotion), value: isSendingTest)
+                .animation(NotiMotion.state(reduceMotion: reduceMotion), value: testSent)
                 .disabled(isSendingTest)
                 .accessibilityIdentifier("create.test")
 
@@ -235,6 +251,7 @@ struct CreateChannelSheet: View {
                 .accessibilityIdentifier("create.done")
             }
         }
+        .animation(NotiMotion.swap(reduceMotion: reduceMotion), value: testError != nil)
         .padding(NotiMetrics.screenHorizontalPadding)
     }
 
@@ -251,7 +268,9 @@ struct CreateChannelSheet: View {
         Task {
             do {
                 let channel = try await appModel.createChannel(name: candidate)
-                createdChannel = channel
+                withAnimation(NotiMotion.swap(reduceMotion: reduceMotion)) {
+                    createdChannel = channel
+                }
             } catch let apiError as NotiAPIError {
                 submitError = apiError.localizedMessage
             } catch {

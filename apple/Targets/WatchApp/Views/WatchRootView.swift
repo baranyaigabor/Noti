@@ -7,8 +7,21 @@ struct WatchRootView: View {
     @Environment(AppModel.self) private var appModel
     @Environment(WatchPairing.self) private var watchPairing
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private enum ListDisplayMode: Equatable {
+        case empty
+        case filterEmpty
+        case list
+    }
 
     @State private var showingGlobalSnooze = false
+
+    private var listDisplayMode: ListDisplayMode {
+        if appModel.channels.isEmpty { return .empty }
+        if appModel.visibleChannels.isEmpty { return .filterEmpty }
+        return .list
+    }
 
     var body: some View {
         @Bindable var model = appModel
@@ -16,7 +29,12 @@ struct WatchRootView: View {
         Group {
             if watchPairing.state == .linked {
                 if showingGlobalSnooze {
-                    WatchSnoozeView(onBack: { showingGlobalSnooze = false })
+                    WatchSnoozeView(onBack: {
+                        withAnimation(NotiMotion.state(reduceMotion: reduceMotion)) {
+                            showingGlobalSnooze = false
+                        }
+                    })
+                    .transition(.opacity)
                 } else {
                     NavigationStack(path: $model.path) {
                         mainList
@@ -24,11 +42,15 @@ struct WatchRootView: View {
                                 WatchChannelDetailView(hookToken: hookToken)
                             }
                     }
+                    .transition(.opacity)
                 }
             } else {
                 pairingScreen
+                    .transition(.opacity)
             }
         }
+        .animation(NotiMotion.state(reduceMotion: reduceMotion), value: watchPairing.state == .linked)
+        .animation(NotiMotion.state(reduceMotion: reduceMotion), value: showingGlobalSnooze)
         .background(NotiColor.bgPrimary.ignoresSafeArea())
         .tint(NotiColor.textPrimary)
     }
@@ -107,13 +129,14 @@ struct WatchRootView: View {
                             .background(Rectangle().fill(NotiColor.actionPrimaryBg))
                             .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.notiPress(.solidFill))
                     .accessibilityIdentifier("watch.pair.retry")
 
                 case .linked:
                     EmptyView()
                 }
             }
+            .animation(NotiMotion.state(reduceMotion: reduceMotion), value: watchPairing.state)
             .padding(.horizontal, 8)
             .padding(.bottom, 12)
             .frame(maxWidth: .infinity)
@@ -131,16 +154,25 @@ struct WatchRootView: View {
 
                 if let errorMessage = appModel.errorMessage {
                     watchErrorBanner(errorMessage)
+                        .transition(.opacity)
                 }
 
-                if appModel.channels.isEmpty {
-                    emptyState
-                } else if appModel.visibleChannels.isEmpty {
-                    filterEmptyState
-                } else {
-                    channelRows
+                Group {
+                    switch listDisplayMode {
+                    case .empty:
+                        emptyState
+                            .transition(.opacity)
+                    case .filterEmpty:
+                        filterEmptyState
+                            .transition(.opacity)
+                    case .list:
+                        channelRows
+                            .transition(.opacity)
+                    }
                 }
+                .animation(NotiMotion.state(reduceMotion: reduceMotion), value: listDisplayMode)
             }
+            .animation(NotiMotion.state(reduceMotion: reduceMotion), value: appModel.errorMessage != nil)
             .padding(.horizontal, 6)
             .padding(.bottom, 14)
         }
@@ -172,7 +204,9 @@ struct WatchRootView: View {
                 Spacer(minLength: 4)
 
                 Button {
-                    showingGlobalSnooze = true
+                    withAnimation(NotiMotion.state(reduceMotion: reduceMotion)) {
+                        showingGlobalSnooze = true
+                    }
                 } label: {
                     HStack(spacing: 4) {
                         Image(systemName: isSnoozed ? "bell.slash.fill" : "bell.slash")
@@ -184,6 +218,7 @@ struct WatchRootView: View {
                                 .font(.custom(NotiFonts.jetBrainsMonoMedium, size: 10).monospacedDigit())
                                 .foregroundStyle(NotiColor.statusYellow)
                                 .lineLimit(1)
+                                .transition(.opacity)
                         }
                     }
                     .padding(.horizontal, isSnoozed ? 6 : 8)
@@ -202,8 +237,9 @@ struct WatchRootView: View {
                         )
                     )
                     .contentShape(Rectangle())
+                    .animation(NotiMotion.state(reduceMotion: reduceMotion), value: isSnoozed)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.notiPress())
                 .accessibilityIdentifier("list.globalSnooze")
                 .accessibilityLabel(
                     isSnoozed && remaining != nil
@@ -228,7 +264,9 @@ struct WatchRootView: View {
         let accent = NotiColor.level(level)
 
         return Button {
-            appModel.toggleFilter(filter)
+            withAnimation(NotiMotion.state(reduceMotion: reduceMotion)) {
+                appModel.toggleFilter(filter)
+            }
         } label: {
             HStack(spacing: 4) {
                 NotiStatusDot(level: level, size: 6)
@@ -236,6 +274,8 @@ struct WatchRootView: View {
                     .font(.custom(NotiFonts.jetBrainsMonoBold, size: 13).monospacedDigit())
                     .foregroundStyle(isSelected ? accent : NotiColor.textPrimary)
                     .lineLimit(1)
+                    .contentTransition(reduceMotion ? .identity : .numericText())
+                    .animation(NotiMotion.state(reduceMotion: reduceMotion), value: count)
             }
             .frame(maxWidth: .infinity, minHeight: 32)
             .background(
@@ -245,8 +285,9 @@ struct WatchRootView: View {
                 Rectangle().strokeBorder(isSelected ? accent : NotiColor.borderSubtle, lineWidth: hairline)
             )
             .contentShape(Rectangle())
+            .animation(NotiMotion.state(reduceMotion: reduceMotion), value: isSelected)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.notiPress())
         .accessibilityIdentifier(id)
         .accessibilityLabel(NotiStatusAccessibility.filterLabel(for: level, count: count))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -257,8 +298,13 @@ struct WatchRootView: View {
             LazyVStack(spacing: 6) {
                 ForEach(appModel.visibleChannels) { channel in
                     watchChannelRow(channel, now: context.date)
+                        .transition(.opacity)
                 }
             }
+            .animation(
+                NotiMotion.state(reduceMotion: reduceMotion),
+                value: appModel.visibleChannels.map(\.hookToken)
+            )
         }
     }
 
@@ -288,8 +334,10 @@ struct WatchRootView: View {
                                 .font(.system(size: 10, weight: .semibold))
                                 .foregroundStyle(NotiColor.statusYellow)
                                 .accessibilityHidden(true)
+                                .transition(.opacity)
                         }
                     }
+                    .animation(NotiMotion.state(reduceMotion: reduceMotion), value: isSnoozed)
 
                     if let subtitle, !subtitle.isEmpty {
                         Text(subtitle)
@@ -307,7 +355,7 @@ struct WatchRootView: View {
             .overlay(Rectangle().strokeBorder(NotiColor.borderSubtle, lineWidth: hairline))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.notiPress())
         .accessibilityIdentifier("channel.row.\(channel.name)")
         .accessibilityLabel(watchRowAccessibilityLabel(channel, isSnoozed: isSnoozed, subtitle: subtitle))
     }
@@ -343,7 +391,9 @@ struct WatchRootView: View {
                 .multilineTextAlignment(.center)
 
             Button {
-                appModel.filter = .all
+                withAnimation(NotiMotion.state(reduceMotion: reduceMotion)) {
+                    appModel.filter = .all
+                }
             } label: {
                 Text(L10n.string("filter.clear"))
                     .notiBadgeTextStyle()
@@ -353,7 +403,7 @@ struct WatchRootView: View {
                     .overlay(Rectangle().strokeBorder(NotiColor.borderActive, lineWidth: hairline))
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.notiPress())
         }
         .padding(10)
         .frame(maxWidth: .infinity)

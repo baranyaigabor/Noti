@@ -49,7 +49,7 @@ public struct NotiPrimaryButtonStyle: ButtonStyle {
             .background(shape.fill(background))
             .overlay(shape.strokeBorder(border, lineWidth: hairline))
             .contentShape(shape)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: isPressed)
+            .animation(NotiMotion.press(reduceMotion: reduceMotion), value: isPressed)
     }
 }
 
@@ -99,7 +99,7 @@ public struct NotiOutlinedButtonStyle: ButtonStyle {
             .background(shape.fill(background))
             .overlay(shape.strokeBorder(stroke, lineWidth: hairline))
             .contentShape(shape)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: isPressed)
+            .animation(NotiMotion.press(reduceMotion: reduceMotion), value: isPressed)
     }
 }
 
@@ -137,7 +137,7 @@ public struct NotiDestructiveButtonStyle: ButtonStyle {
             .background(Rectangle().fill(background))
             .overlay(Rectangle().strokeBorder(stroke, lineWidth: hairline))
             .contentShape(Rectangle())
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: isPressed)
+            .animation(NotiMotion.press(reduceMotion: reduceMotion), value: isPressed)
     }
 }
 
@@ -188,7 +188,49 @@ public struct NotiChipButtonStyle: ButtonStyle {
             .overlay(Rectangle().strokeBorder(stroke, lineWidth: hairline))
             .frame(minHeight: NotiMetrics.minHitTarget)
             .contentShape(Rectangle())
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: isPressed)
+            .animation(NotiMotion.press(reduceMotion: reduceMotion), value: isPressed)
+            .animation(NotiMotion.state(reduceMotion: reduceMotion), value: isSelected)
+    }
+}
+
+// MARK: - Tactile Press Button Style
+
+/// Subtle mechanical press feedback for chrome, icon, row, and inline buttons that otherwise use `.plain`.
+/// Uses a crisp surface flash (or dark wash on solid fills) with `NotiMotion.press` — no scale bounce.
+public struct NotiPressButtonStyle: ButtonStyle {
+    public enum Tone: Sendable {
+        /// Subtle white surface highlight (`#FFFFFF` at 9% opacity) for dark or transparent controls.
+        case darkSurface
+        /// Subtle dark wash (`#000000` at 22% opacity) for solid bright fills (white `+`, yellow/red swipe tray).
+        case solidFill
+    }
+
+    public let tone: Tone
+
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    public init(tone: Tone = .darkSurface) {
+        self.tone = tone
+    }
+
+    public func makeBody(configuration: Configuration) -> some View {
+        let isPressed = configuration.isPressed && isEnabled
+        let overlayColor: Color = switch tone {
+        case .darkSurface:
+            Color.white.opacity(isPressed ? 0.09 : 0)
+        case .solidFill:
+            Color.black.opacity(isPressed ? 0.22 : 0)
+        }
+
+        configuration.label
+            .overlay(
+                Rectangle()
+                    .fill(overlayColor)
+                    .allowsHitTesting(false)
+            )
+            .opacity(isEnabled ? 1 : 0.5)
+            .animation(NotiMotion.press(reduceMotion: reduceMotion), value: isPressed)
     }
 }
 
@@ -231,6 +273,12 @@ public extension ButtonStyle where Self == NotiChipButtonStyle {
         accent: Color = NotiColor.statusYellow
     ) -> NotiChipButtonStyle {
         NotiChipButtonStyle(isSelected: isSelected, accent: accent)
+    }
+}
+
+public extension ButtonStyle where Self == NotiPressButtonStyle {
+    static func notiPress(_ tone: NotiPressButtonStyle.Tone = .darkSurface) -> NotiPressButtonStyle {
+        NotiPressButtonStyle(tone: tone)
     }
 }
 

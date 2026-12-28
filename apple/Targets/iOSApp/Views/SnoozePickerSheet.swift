@@ -11,6 +11,7 @@ struct SnoozePickerSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ScrollView {
@@ -35,6 +36,7 @@ struct SnoozePickerSheet: View {
                             }
                             .padding(.horizontal, NotiMetrics.screenHorizontalPadding)
                             .padding(.vertical, NotiMetrics.spacingMD)
+                            .transition(NotiMotion.inlinePresence(reduceMotion: reduceMotion))
 
                             NotiHairlineDivider()
                         }
@@ -46,6 +48,7 @@ struct SnoozePickerSheet: View {
                             }
                         }
                     }
+                    .animation(NotiMotion.state(reduceMotion: reduceMotion), value: isActive)
                 }
             }
         }
@@ -76,7 +79,7 @@ struct SnoozePickerSheet: View {
                     .foregroundStyle(NotiColor.textPrimary)
                     .notiMinHitTarget()
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.notiPress())
             .accessibilityLabel(L10n.string("action.close"))
         }
         .padding(.leading, NotiMetrics.screenHorizontalPadding)
@@ -133,7 +136,7 @@ struct SnoozePickerSheet: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.notiPress())
         .accessibilityIdentifier("\(identifierPrefix).\(preset.rawValue)")
         .accessibilityAddTraits(isOffSelected ? .isSelected : [])
     }

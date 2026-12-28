@@ -7,6 +7,7 @@ struct WatchSnoozeView: View {
 
     @Environment(AppModel.self) private var appModel
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let presets: [SnoozePreset] = [.m15, .h1, .h8, .off]
 
@@ -28,7 +29,7 @@ struct WatchSnoozeView: View {
                                 .overlay(Rectangle().strokeBorder(NotiColor.borderSubtle, lineWidth: hairline))
                                 .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.notiPress())
                         .accessibilityLabel(L10n.string("action.back"))
 
                         Text(L10n.string("snooze.globalTitle"))
@@ -49,6 +50,7 @@ struct WatchSnoozeView: View {
                                 .font(.custom(NotiFonts.jetBrainsMonoMedium, size: 10).monospacedDigit())
                                 .foregroundStyle(NotiColor.statusYellow)
                         }
+                        .transition(.opacity)
                     }
 
                     LazyVGrid(
@@ -83,13 +85,15 @@ struct WatchSnoozeView: View {
                                         )
                                     )
                                     .contentShape(Rectangle())
+                                    .animation(NotiMotion.state(reduceMotion: reduceMotion), value: isSelected)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.notiPress())
                             .accessibilityIdentifier("globalSnooze.\(preset.rawValue)")
                             .accessibilityAddTraits(isSelected ? .isSelected : [])
                         }
                     }
                 }
+                .animation(NotiMotion.state(reduceMotion: reduceMotion), value: isActive)
                 .padding(.horizontal, 6)
                 .padding(.bottom, 12)
             }

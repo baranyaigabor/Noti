@@ -8,6 +8,7 @@ struct WatchChannelDetailView: View {
     @Environment(AppModel.self) private var appModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var events: [LocalEvent] = []
     @State private var selectedPreset: SnoozePreset?
@@ -67,7 +68,7 @@ struct WatchChannelDetailView: View {
                     .overlay(Rectangle().strokeBorder(NotiColor.borderSubtle, lineWidth: hairline))
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.notiPress())
             .accessibilityIdentifier("detail.back")
             .accessibilityLabel(L10n.string("action.back"))
 
@@ -98,8 +99,10 @@ struct WatchChannelDetailView: View {
                         Text(SnoozeCalculator.remainingText(until, now: context.date))
                             .font(.custom(NotiFonts.jetBrainsMonoMedium, size: 10).monospacedDigit())
                             .foregroundStyle(NotiColor.statusYellow)
+                            .transition(.opacity)
                     }
                 }
+                .animation(NotiMotion.state(reduceMotion: reduceMotion), value: isSnoozed)
 
                 LazyVGrid(
                     columns: [GridItem(.flexible(), spacing: 4), GridItem(.flexible(), spacing: 4)],
@@ -136,8 +139,9 @@ struct WatchChannelDetailView: View {
                                     )
                                 )
                                 .contentShape(Rectangle())
+                                .animation(NotiMotion.state(reduceMotion: reduceMotion), value: isSelected)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.notiPress())
                         .accessibilityIdentifier("detail.snooze.\(preset.rawValue)")
                         .accessibilityAddTraits(isSelected ? .isSelected : [])
                     }
@@ -156,6 +160,7 @@ struct WatchChannelDetailView: View {
                         lineWidth: hairline
                     )
                 )
+                .animation(NotiMotion.state(reduceMotion: reduceMotion), value: isUnknownActivePreset)
             }
         }
     }
@@ -176,16 +181,24 @@ struct WatchChannelDetailView: View {
                     .padding(8)
                     .background(Rectangle().fill(NotiColor.bgElevated))
                     .overlay(Rectangle().strokeBorder(NotiColor.borderSubtle, lineWidth: hairline))
+                    .transition(.opacity)
             } else {
                 TimelineView(.periodic(from: .now, by: 60)) { context in
                     LazyVStack(spacing: 6) {
                         ForEach(Array(events.prefix(10).enumerated()), id: \.element.id) { index, event in
                             eventCard(event, index: index, now: context.date, hairline: hairline)
+                                .transition(.opacity)
                         }
                     }
+                    .animation(
+                        NotiMotion.state(reduceMotion: reduceMotion),
+                        value: events.prefix(10).map(\.id)
+                    )
                 }
+                .transition(.opacity)
             }
         }
+        .animation(NotiMotion.state(reduceMotion: reduceMotion), value: events.isEmpty)
     }
 
     private func eventCard(_ event: LocalEvent, index: Int, now: Date, hairline: CGFloat) -> some View {
@@ -234,7 +247,7 @@ struct WatchChannelDetailView: View {
                 .overlay(Rectangle().strokeBorder(NotiColor.statusRed, lineWidth: hairline))
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.notiPress())
         .disabled(isDeleting)
         .padding(.top, 4)
         .accessibilityIdentifier("detail.delete")

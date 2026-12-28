@@ -172,7 +172,7 @@ struct NotiErrorBanner: View {
                     .foregroundStyle(NotiColor.textPrimary)
                     .notiMinHitTarget()
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.notiPress())
             .accessibilityLabel(L10n.string("a11y.dismissError"))
         }
         .padding(.leading, NotiMetrics.spacingMD)
@@ -234,6 +234,6 @@ struct NotiNotificationsDeniedBanner: View {
                 .frame(minHeight: NotiMetrics.minHitTarget)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.notiPress())
     }
 }
