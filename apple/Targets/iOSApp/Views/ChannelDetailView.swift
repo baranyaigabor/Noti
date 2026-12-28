@@ -459,6 +459,7 @@ struct ChannelDetailView: View {
     }
 }
 
+#if DEBUG
 #Preview("Channel Detail") {
     let model = AppModel.preview()
     return NavigationStack {
@@ -467,3 +468,4 @@ struct ChannelDetailView: View {
     .environment(model)
     .preferredColorScheme(.dark)
 }
+#endif

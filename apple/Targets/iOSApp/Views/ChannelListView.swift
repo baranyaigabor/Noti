@@ -386,6 +386,7 @@ struct ChannelListView: View {
     }
 }
 
+#if DEBUG
 #Preview("Channel List — Filled") {
     NavigationStack {
         ChannelListView()
@@ -401,3 +402,4 @@ struct ChannelListView: View {
     .environment(AppModel.preview(empty: true))
     .preferredColorScheme(.dark)
 }
+#endif

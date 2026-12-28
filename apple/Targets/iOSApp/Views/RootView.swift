@@ -19,6 +19,7 @@ struct RootView: View {
     }
 }
 
+#if DEBUG
 #Preview("Root — Filled") {
     RootView()
         .environment(AppModel.preview(empty: false))
@@ -28,3 +29,4 @@ struct RootView: View {
     RootView()
         .environment(AppModel.preview(empty: true))
 }
+#endif

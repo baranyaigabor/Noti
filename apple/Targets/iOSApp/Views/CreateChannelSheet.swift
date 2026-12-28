@@ -289,6 +289,7 @@ struct CreateChannelSheet: View {
     }
 }
 
+#if DEBUG
 #Preview("Create Channel Sheet") {
     Color.black
         .ignoresSafeArea()
@@ -297,3 +298,4 @@ struct CreateChannelSheet: View {
                 .environment(AppModel.preview())
         }
 }
+#endif
