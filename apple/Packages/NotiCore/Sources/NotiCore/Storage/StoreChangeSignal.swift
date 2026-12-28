@@ -20,7 +20,7 @@ public enum StoreChangeSignal {
     public static func changes(appGroup: String) -> AsyncStream<Void> {
         AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
             let observer = Observer(continuation)
-            // Retained for the C callback, released when the stream ends.
+            // Kept for the life of the process: a callback may still be running when the stream ends.
             let address = UInt(bitPattern: Unmanaged.passRetained(observer).toOpaque())
             CFNotificationCenterAddObserver(
                 CFNotificationCenterGetDarwinNotifyCenter(),
@@ -36,7 +36,6 @@ public enum StoreChangeSignal {
             continuation.onTermination = { _ in
                 guard let pointer = UnsafeRawPointer(bitPattern: address) else { return }
                 CFNotificationCenterRemoveEveryObserver(CFNotificationCenterGetDarwinNotifyCenter(), pointer)
-                Unmanaged<Observer>.fromOpaque(pointer).release()
             }
         }
     }

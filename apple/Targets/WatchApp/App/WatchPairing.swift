@@ -173,20 +173,20 @@ final class WatchPairing {
                 code = value
             case let .failure(failure):
                 pairingLogger.notice("phone failure \(failure.rawValue, privacy: .public)")
-                state = failure == .unreachable
-                    ? .waitingForPhone
-                    : .failed(message: L10n.string("watch.pair.failed"))
+                guard failure == .unreachable else {
+                    state = .failed(message: L10n.string("watch.pair.failed"))
+                    return
+                }
+                state = .waitingForPhone
+                watchForPhone()
                 return
             }
             do {
                 // Claims with this Watch's own secret. The model refreshes the group afterwards.
                 try await model.claimPairCode(code)
-                if model.isLinked {
-                    WatchLinkMemory.setHasLinked(true)
-                    state = .linked
-                } else {
-                    state = .failed(message: L10n.string("watch.pair.failed"))
-                }
+                // The server accepted the claim, so this Watch is in the group even if the refresh after it failed.
+                WatchLinkMemory.setHasLinked(true)
+                state = .linked
                 return
             } catch AppModelError.api(.invalidCode) where attempt == 1 {
                 pairingLogger.notice("claim rejected, requesting a fresh code")

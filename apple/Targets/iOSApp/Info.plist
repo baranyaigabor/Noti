@@ -34,7 +34,7 @@
 		<true/>
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Noti connects to your development backend on the local network.</string>
+	<string>Noti can connect to a server on your local network.</string>
 	<key>NotiAPIBaseURL</key>
 	<string>$(NOTI_API_BASE_URL)</string>
 	<key>NotiAPNsEnvironment</key>

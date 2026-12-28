@@ -42,7 +42,10 @@ final class NotificationService: UNNotificationServiceExtension {
     private static func store(_ event: LocalEvent) async {
         guard let config = try? NotiConfig(bundle: .main),
               let store = try? AppGroupStore.open(appGroup: config.appGroup)
-        else { return }
+        else {
+            Logger(subsystem: Bundle.main.bundleIdentifier ?? "noti", category: "extension").error("store unavailable, event not saved")
+            return
+        }
         if (try? await store.insert(event)) == true {
             StoreChangeSignal.post(appGroup: config.appGroup)
         }

@@ -47,7 +47,8 @@ final class AppModel {
     /// The highest level of an unread event in the last 24 h (red before yellow). Nil when there is none.
     /// Green never counts. Opening a channel marks its events as read and updates this at once.
     var highestUnreadLevel: AlertLevel? {
-        let unread = Set(recentEvents.filter { !$0.isRead }.map(\.level))
+        let windowStart = Date().addingTimeInterval(-Self.summaryWindow)
+        let unread = Set(recentEvents.filter { !$0.isRead && $0.receivedAt >= windowStart }.map(\.level))
         if unread.contains(.red) { return .red }
         if unread.contains(.yellow) { return .yellow }
         return nil
@@ -208,10 +209,13 @@ final class AppModel {
             await running.value
             return
         }
-        let task = Task { await self.performRefresh() }
+        // The task clears itself, so that a caller arriving right after it ended starts a new read.
+        let task = Task {
+            await self.performRefresh()
+            self.refreshTask = nil
+        }
         refreshTask = task
         await task.value
-        refreshTask = nil
     }
 
     private func performRefresh() async {

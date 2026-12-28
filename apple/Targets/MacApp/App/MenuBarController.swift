@@ -27,6 +27,7 @@ final class MenuBarController {
     private var globalMouseMonitor: Any?
     private var wakeObserver: NSObjectProtocol?
     private var resignObserver: NSObjectProtocol?
+    private var dotTimer: Timer?
 
     /// Template logo for the menu bar. Only its alpha is used, so macOS tints it for light and dark menu bars.
     private static func makeLogoImage() -> NSImage {
@@ -52,10 +53,16 @@ final class MenuBarController {
         observeWake()
         observeResignActive()
         updateStatusItem()
+        // An unread alert stops counting after 24 h, and nothing else reports that moment.
+        dotTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.updateStatusItem() }
+        }
+        dotTimer?.tolerance = 15
     }
 
     /// Removes the status item, monitors and observers. Called when the app terminates.
     func tearDown() {
+        dotTimer?.invalidate()
         removeMouseMonitors()
         if let wakeObserver {
             NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver)

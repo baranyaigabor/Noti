@@ -11,6 +11,8 @@ NOTI_TEAM_ID = 5M954A8QCJ
 NOTI_BUNDLE_ID = com.baranyaigabor.noti
 NOTI_EXTENSION_BUNDLE_ID = $(NOTI_BUNDLE_ID).NotificationService
 NOTI_APP_GROUP = group.com.baranyaigabor.noti.shared
+// macOS grants an unprompted group container only when the id starts with the team id.
+NOTI_MAC_APP_GROUP = $(NOTI_TEAM_ID).group.com.baranyaigabor.noti.shared
 
 // Phase 3 targets (docs/CONTRACT-PHASE3.md). Every bundle id of the project lives here.
 NOTI_MAC_BUNDLE_ID = $(NOTI_BUNDLE_ID).mac
