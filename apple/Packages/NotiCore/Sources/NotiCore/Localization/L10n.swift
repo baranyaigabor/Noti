@@ -1,7 +1,7 @@
 import Foundation
 
 /// Lookups into the package's `Localizable.xcstrings` (compiled to `.lproj` tables by the build).
-/// Source language is `en`; `hu` is the primary product language. The system language picks.
+/// The app is English only, whatever the system language is.
 public enum L10n {
     /// Returns the localised string, or the key itself when the key is missing.
     public static func string(_ key: String) -> String {

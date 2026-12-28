@@ -135,7 +135,7 @@ final class NotiUITests: XCTestCase {
         attachScreenshot("02-summary-filter-red")
         tap("summary.red")
 
-        tap("channel.row.Prod Szerver")
+        tap("channel.row.Prod Server")
         XCTAssertTrue(element("detail.copyUrl").waitForExistence(timeout: 10), "detail did not open")
         attachScreenshot("03-channel-detail")
         tap("detail.back")

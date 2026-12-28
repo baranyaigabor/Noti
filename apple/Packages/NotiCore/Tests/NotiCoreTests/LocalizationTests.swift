@@ -42,45 +42,25 @@ struct LocalizationTests {
         return unit?["value"] as? String
     }
 
-    @Test func catalogHasHungarianAndEnglishForEverySpecKey() throws {
+    @Test func catalogHasEnglishForEveryKey() throws {
         let catalog = try catalog()
         #expect(catalog["sourceLanguage"] as? String == "en")
-        for key in Self.specKeys {
-            let hu = try value(key, language: "hu", in: catalog)
-            let en = try value(key, language: "en", in: catalog)
-            #expect(hu?.isEmpty == false, "hu missing for \(key)")
-            #expect(en?.isEmpty == false, "en missing for \(key)")
-        }
-    }
-
-    @Test func catalogHasHungarianAndEnglishForEveryExtraKey() throws {
-        let catalog = try catalog()
-        for key in Self.extraKeys {
-            #expect(try value(key, language: "hu", in: catalog)?.isEmpty == false, "hu missing for \(key)")
+        for key in Self.specKeys + Self.extraKeys {
             #expect(try value(key, language: "en", in: catalog)?.isEmpty == false, "en missing for \(key)")
         }
-    }
-
-    @Test func spotCheckedSpecValuesMatchTheTable() throws {
-        let catalog = try catalog()
-        #expect(try value("summary.24h", language: "hu", in: catalog) == "24 ÓRA")
         #expect(try value("summary.24h", language: "en", in: catalog) == "24H")
-        #expect(try value("snooze.untilFormat", language: "hu", in: catalog) == "%@-IG")
         #expect(try value("snooze.untilFormat", language: "en", in: catalog) == "UNTIL %@")
-        #expect(try value("snooze.8h", language: "hu", in: catalog) == "8Ó")
     }
 
-    @Test func compiledBundleContainsBothLanguagesAndResolvesThem() throws {
-        let bundle = Bundle.module
-        #expect(bundle.localizations.contains("hu"))
-        #expect(bundle.localizations.contains("en"))
-
-        let hu = try #require(bundle.path(forResource: "hu", ofType: "lproj").flatMap(Bundle.init(path:)))
-        let en = try #require(bundle.path(forResource: "en", ofType: "lproj").flatMap(Bundle.init(path:)))
-        #expect(hu.localizedString(forKey: "snooze.8h", value: "MISSING", table: nil) == "8Ó")
-        #expect(en.localizedString(forKey: "snooze.8h", value: "MISSING", table: nil) == "8H")
-        #expect(hu.localizedString(forKey: "remaining.hoursMinutes", value: "MISSING", table: nil) == "%ldÓ %02ldP")
-        #expect(en.localizedString(forKey: "remaining.hoursMinutes", value: "MISSING", table: nil) == "%ldH %02ldM")
+    @Test func appIsEnglishOnly() throws {
+        let strings = try #require(try catalog()["strings"] as? [String: [String: Any]])
+        for (key, entry) in strings {
+            let languages = (entry["localizations"] as? [String: Any])?.keys.sorted()
+            #expect(languages == ["en"], "unexpected languages for \(key)")
+        }
+        #expect(Bundle.module.localizations == ["en"])
+        #expect(L10n.string("snooze.8h") == "8H")
+        #expect(L10n.format("remaining.hoursMinutes", 1, 5) == "1H 05M")
     }
 
     @Test func l10nFormatSubstitutesArguments() {

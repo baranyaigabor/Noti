@@ -122,7 +122,9 @@ Az orchestratornak pontosan az alábbi két SVG fájlt kell mentenie az `assets/
 * Az `assets/noti-icon.svg` fájlból az iOS `AppIcon.appiconset` `1024×1024` PNG (alfa csatorna nélkül, tiszta RGB `#000000` háttérrel — App Store követelmény!) automatikusan generálandó build/setup scripttel (`scripts/generate-icons.sh`, pl. `rsvg-convert` / `resvg` / `sips` segítségével).
 
 ### 2.5. Magyar UI szövegezés (Copy & Localization Table)
-Az elsődleges nyelv a **magyar** (`Localizable.xcstrings`, angol fallbackkel). Tömör, technikai feliratok:
+> **Módosítva 2026-12-28 (felhasználói döntés):** az app kizárólag angol, a telefon nyelvétől függetlenül. Az angol oszlop az érvényes, a magyar oszlop és a specifikáció többi magyar felirata csak a jelentést magyarázza.
+
+Tömör, technikai feliratok (`Localizable.xcstrings`):
 
 | Kulcs | Magyar (HU) | Angol (EN fallback) |
 | :--- | :--- | :--- |

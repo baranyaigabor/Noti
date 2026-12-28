@@ -167,15 +167,15 @@ struct NotiAPIClientTests {
     }
 
     @Test func createChannelPostsNameAndDecodesCreatedChannel() async throws {
-        let json = #"{"hook_token":"wh_abc123","webhook_url":"https://api.example.test/h/wh_abc123","name":"Prod Szerver","snoozed_until":null,"created_at":1766900000}"#
+        let json = #"{"hook_token":"wh_abc123","webhook_url":"https://api.example.test/h/wh_abc123","name":"Prod Server","snoozed_until":null,"created_at":1766900000}"#
         let (api, recorder) = recordingClient(status: 201, json: json)
-        let channel = try await api.createChannel(name: "Prod Szerver")
+        let channel = try await api.createChannel(name: "Prod Server")
 
         let sent = try sentRequest(recorder)
         #expect(sent.method == "POST")
         #expect(sent.path == "/v1/channels")
         #expect(sent.secret == Self.secret)
-        #expect(sent.body == #"{"name":"Prod Szerver"}"#)
+        #expect(sent.body == #"{"name":"Prod Server"}"#)
         #expect(channel.hookToken == Self.token)
         #expect(channel.webhookURL.absoluteString == "https://api.example.test/h/wh_abc123")
     }
@@ -219,7 +219,7 @@ struct NotiAPIClientTests {
         #expect(sent.url == "https://api.example.test/h/wh_abc123")
         #expect(sent.secret == nil)
         #expect(sent.contentType == "application/json")
-        #expect(sent.body == #"{"level":"green","title":"Noti","body":"Teszt értesítés sikeres."}"#)
+        #expect(sent.body == #"{"level":"green","title":"Noti","body":"Test notification received."}"#)
     }
 
     // MARK: Error mapping

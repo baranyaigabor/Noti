@@ -8,12 +8,6 @@
             "state" : "translated",
             "value" : "COPIED"
           }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "MÁSOLVA"
-          }
         }
       }
     },
@@ -23,12 +17,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "COPY CURL"
-          }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "CURL MÁSOLÁSA"
           }
         }
       }
@@ -40,12 +28,6 @@
             "state" : "translated",
             "value" : "COPY LINK"
           }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "LINK MÁSOLÁSA"
-          }
         }
       }
     },
@@ -55,12 +37,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "CREATE"
-          }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "LÉTREHOZÁS"
           }
         }
       }
@@ -72,12 +48,6 @@
             "state" : "translated",
             "value" : "DELETE"
           }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "TÖRLÉS"
-          }
         }
       }
     },
@@ -87,12 +57,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "DELETE CHANNEL"
-          }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "CSATORNA TÖRLÉSE"
           }
         }
       }
@@ -104,12 +68,6 @@
             "state" : "translated",
             "value" : "DONE"
           }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KÉSZ"
-          }
         }
       }
     },
@@ -119,12 +77,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "NEW CHANNEL"
-          }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ÚJ CSATORNA"
           }
         }
       }
@@ -136,12 +88,6 @@
             "state" : "translated",
             "value" : "SNOOZE"
           }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "SZUNDI"
-          }
         }
       }
     },
@@ -152,24 +98,12 @@
             "state" : "translated",
             "value" : "SEND TEST"
           }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "TESZT ÉRTESÍTÉS"
-          }
         }
       }
     },
     "app.name" : {
       "localizations" : {
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "NOTI"
-          }
-        },
-        "hu" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "NOTI"
@@ -184,12 +118,6 @@
             "state" : "translated",
             "value" : "The webhook URL will be permanently revoked (410 Gone)."
           }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A webhook link végleg megszűnik (410 Gone), és nem érkezik több értesítés."
-          }
         }
       }
     },
@@ -199,12 +127,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Delete channel?"
-          }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Csatorna törlése?"
           }
         }
       }
@@ -216,12 +138,6 @@
             "state" : "translated",
             "value" : "Add a channel, copy the webhook URL, and start receiving instant push alerts."
           }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Adj hozzá egy csatornát, másold be a webhook linket, és azonnal érkeznek az értesítések."
-          }
         }
       }
     },
@@ -231,12 +147,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "NO ACTIVE CHANNELS"
-          }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "NINCS AKTÍV CSATORNA"
           }
         }
       }
@@ -248,12 +158,6 @@
             "state" : "translated",
             "value" : "Channel deleted (410 Gone)."
           }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A csatorna törölve (410 Gone)."
-          }
         }
       }
     },
@@ -263,12 +167,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "HTTP error: %ld."
-          }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "HTTP hiba: %ld."
           }
         }
       }
@@ -280,12 +178,6 @@
             "state" : "translated",
             "value" : "Invalid server response."
           }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Érvénytelen szerverválasz."
-          }
         }
       }
     },
@@ -295,12 +187,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Not found."
-          }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nem található."
           }
         }
       }
@@ -312,12 +198,6 @@
             "state" : "translated",
             "value" : "No connection to the server."
           }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nincs kapcsolat a szerverrel."
-          }
         }
       }
     },
@@ -327,12 +207,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Too many requests. Retry in %ld s."
-          }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Túl sok kérés. Újrapróbálás %ld mp múlva."
           }
         }
       }
@@ -344,12 +218,6 @@
             "state" : "translated",
             "value" : "Too many requests."
           }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Túl sok kérés."
-          }
         }
       }
     },
@@ -359,12 +227,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Authentication failed."
-          }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hitelesítés sikertelen."
           }
         }
       }
@@ -376,12 +238,6 @@
             "state" : "translated",
             "value" : "Channel name (e.g. Server, GitHub)"
           }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Csatorna neve (pl. Szerver, GitHub)"
-          }
         }
       }
     },
@@ -391,12 +247,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Snooze 15m"
-          }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Szundi 15 perc"
           }
         }
       }
@@ -408,12 +258,6 @@
             "state" : "translated",
             "value" : "Snooze 1h"
           }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Szundi 1 óra"
-          }
         }
       }
     },
@@ -423,12 +267,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Snooze 8h"
-          }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Szundi 8 óra"
           }
         }
       }
@@ -440,12 +278,6 @@
             "state" : "translated",
             "value" : "%ldH %02ldM"
           }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%ldÓ %02ldP"
-          }
         }
       }
     },
@@ -455,12 +287,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%ldM"
-          }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%ldP"
           }
         }
       }
@@ -472,12 +298,6 @@
             "state" : "translated",
             "value" : "15M"
           }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "15P"
-          }
         }
       }
     },
@@ -487,12 +307,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "1H"
-          }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "1Ó"
           }
         }
       }
@@ -504,12 +318,6 @@
             "state" : "translated",
             "value" : "8H"
           }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "8Ó"
-          }
         }
       }
     },
@@ -519,12 +327,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "OFF"
-          }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KI"
           }
         }
       }
@@ -536,12 +338,6 @@
             "state" : "translated",
             "value" : "TOMORROW 08:00"
           }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "HOLNAP 08:00"
-          }
         }
       }
     },
@@ -551,12 +347,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "UNTIL %@"
-          }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@-IG"
           }
         }
       }
@@ -568,12 +358,6 @@
             "state" : "translated",
             "value" : "24H"
           }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "24 ÓRA"
-          }
         }
       }
     },
@@ -583,12 +367,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "BACK"
-          }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "VISSZA"
           }
         }
       }
@@ -600,12 +378,6 @@
             "state" : "translated",
             "value" : "CANCEL"
           }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "MÉGSE"
-          }
         }
       }
     },
@@ -615,12 +387,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "CLOSE"
-          }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "BEZÁRÁS"
           }
         }
       }
@@ -632,12 +398,6 @@
             "state" : "translated",
             "value" : "SETTINGS"
           }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "BEÁLLÍTÁSOK"
-          }
         }
       }
     },
@@ -647,12 +407,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "SENT"
-          }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ELKÜLDVE"
           }
         }
       }
@@ -664,12 +418,6 @@
             "state" : "translated",
             "value" : "Notifications disabled."
           }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Értesítések letiltva."
-          }
         }
       }
     },
@@ -679,12 +427,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "CHANNEL READY"
-          }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "CSATORNA KÉSZ"
           }
         }
       }
@@ -696,12 +438,6 @@
             "state" : "translated",
             "value" : "WEBHOOK URL"
           }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WEBHOOK LINK"
-          }
         }
       }
     },
@@ -711,12 +447,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "RECENT ALERTS"
-          }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "LEGUTÓBBI ÉRTESÍTÉSEK"
           }
         }
       }
@@ -728,12 +458,6 @@
             "state" : "translated",
             "value" : "No alerts received yet."
           }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Még nem érkezett értesítés."
-          }
         }
       }
     },
@@ -744,24 +468,12 @@
             "state" : "translated",
             "value" : "Open link"
           }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Link megnyitása"
-          }
         }
       }
     },
     "detail.webhookSection" : {
       "localizations" : {
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WEBHOOK"
-          }
-        },
-        "hu" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "WEBHOOK"
@@ -776,12 +488,6 @@
             "state" : "translated",
             "value" : "CLEAR FILTER"
           }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "SZŰRŐ TÖRLÉSE"
-          }
         }
       }
     },
@@ -791,12 +497,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No matching alerts in the last 24h."
-          }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nincs ilyen szintű esemény az elmúlt 24 órában."
           }
         }
       }
@@ -808,12 +508,6 @@
             "state" : "translated",
             "value" : "CHANNEL SNOOZE"
           }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "CSATORNA SZUNDI"
-          }
         }
       }
     },
@@ -823,12 +517,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "GLOBAL SNOOZE"
-          }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "GLOBÁLIS SZUNDI"
           }
         }
       }
@@ -840,12 +528,6 @@
             "state" : "translated",
             "value" : "New channel"
           }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Új csatorna"
-          }
         }
       }
     },
@@ -855,12 +537,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Copy webhook URL for %@"
-          }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Webhook link másolása: %@"
           }
         }
       }
@@ -872,12 +548,6 @@
             "state" : "translated",
             "value" : "Dismiss error"
           }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hiba bezárása"
-          }
         }
       }
     },
@@ -887,12 +557,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%ld green alerts, filter"
-          }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%ld zöld értesítés, szűrő"
           }
         }
       }
@@ -904,12 +568,6 @@
             "state" : "translated",
             "value" : "%ld red alerts, filter"
           }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%ld piros értesítés, szűrő"
-          }
         }
       }
     },
@@ -919,12 +577,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "selected"
-          }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "aktív"
           }
         }
       }
@@ -936,12 +588,6 @@
             "state" : "translated",
             "value" : "%ld yellow alerts, filter"
           }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%ld sárga értesítés, szűrő"
-          }
         }
       }
     },
@@ -951,12 +597,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Global snooze"
-          }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Globális szundi"
           }
         }
       }
@@ -968,12 +608,6 @@
             "state" : "translated",
             "value" : "Global snooze active, %@ remaining"
           }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Globális szundi aktív, %@ hátra"
-          }
         }
       }
     },
@@ -983,12 +617,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "OK"
-          }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rendben"
           }
         }
       }
@@ -1000,12 +628,6 @@
             "state" : "translated",
             "value" : "Idle"
           }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tétlen"
-          }
         }
       }
     },
@@ -1016,12 +638,6 @@
             "state" : "translated",
             "value" : "Critical"
           }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kritikus"
-          }
         }
       }
     },
@@ -1031,12 +647,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Warning"
-          }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Figyelmeztetés"
           }
         }
       }
@@ -1049,12 +659,6 @@
             "state" : "translated",
             "value" : "Missing or invalid configuration."
           }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hiányzó vagy hibás beállítás."
-          }
         }
       }
     },
@@ -1065,12 +669,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Local storage is unavailable."
-          }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A helyi tároló nem érhető el."
           }
         }
       }
@@ -1083,12 +681,6 @@
             "state" : "translated",
             "value" : "Channel name must be 1–64 characters."
           }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A csatorna neve 1–64 karakter legyen."
-          }
         }
       }
     },
@@ -1099,12 +691,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "now"
-          }
-        },
-        "hu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "most"
           }
         }
       }

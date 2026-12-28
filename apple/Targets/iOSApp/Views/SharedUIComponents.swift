@@ -150,7 +150,7 @@ extension View {
 
 // MARK: - Copy Feedback Controller
 
-/// Manages clipboard writes, haptic feedback, and a cleanly restartable 1.5 s `MÁSOLVA` confirmation.
+/// Manages clipboard writes, haptic feedback, and a cleanly restartable 1.5 s `COPIED` confirmation.
 @MainActor
 @Observable
 final class CopyFeedbackState {
@@ -195,6 +195,7 @@ enum NotiRelativeTimeFormatter {
     private static let formatter: RelativeDateTimeFormatter = {
         let formatter = RelativeDateTimeFormatter()
         formatter.unitsStyle = .abbreviated
+        formatter.locale = Locale(identifier: "en")
         return formatter
     }()
 

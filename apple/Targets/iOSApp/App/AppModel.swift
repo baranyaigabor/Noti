@@ -666,20 +666,20 @@ extension AppModel {
         }
         let now = Date()
         let seedChannels: [PreviewChannel] = [
-            PreviewChannel(name: "Prod Szerver", snoozeMinutes: 45),
+            PreviewChannel(name: "Prod Server", snoozeMinutes: 45),
             PreviewChannel(name: "GitHub", snoozeMinutes: nil),
             PreviewChannel(name: "Backup", snoozeMinutes: nil),
             PreviewChannel(name: "Monitor", snoozeMinutes: nil),
         ]
         let seedEvents: [PreviewEvent] = [
-            PreviewEvent(channel: 0, level: .red, minutesAgo: 5, title: "Kapcsolat megszakadt", body: "Timeout a 443-as porton."),
-            PreviewEvent(channel: 0, level: .yellow, minutesAgo: 40, title: "Lassú válasz", body: "p95 > 800 ms"),
+            PreviewEvent(channel: 0, level: .red, minutesAgo: 5, title: "Connection lost", body: "Timeout on port 443."),
+            PreviewEvent(channel: 0, level: .yellow, minutesAgo: 40, title: "Slow response", body: "p95 > 800 ms"),
             PreviewEvent(channel: 0, level: .green, minutesAgo: 1500, title: "Health ok", body: "HTTP 200"),
             PreviewEvent(channel: 1, level: .green, minutesAgo: 12, title: "Push merge", body: "main ← feature/login"),
-            PreviewEvent(channel: 1, level: .green, minutesAgo: 90, title: "CI sikeres", body: "Build #812"),
-            PreviewEvent(channel: 2, level: .red, minutesAgo: 300, title: "Mentés hibás", body: "Exit code 1"),
-            PreviewEvent(channel: 2, level: .green, minutesAgo: 700, title: "Mentés kész", body: "1.2 GB"),
-            PreviewEvent(channel: 2, level: .yellow, minutesAgo: 1800, title: "Régi esemény", body: "24 órán kívül"),
+            PreviewEvent(channel: 1, level: .green, minutesAgo: 90, title: "CI passed", body: "Build #812"),
+            PreviewEvent(channel: 2, level: .red, minutesAgo: 300, title: "Backup failed", body: "Exit code 1"),
+            PreviewEvent(channel: 2, level: .green, minutesAgo: 700, title: "Backup done", body: "1.2 GB"),
+            PreviewEvent(channel: 2, level: .yellow, minutesAgo: 1800, title: "Old event", body: "Outside 24 h"),
         ]
 
         for (index, sample) in seedChannels.enumerated() {

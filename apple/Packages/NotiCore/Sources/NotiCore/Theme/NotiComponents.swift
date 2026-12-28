@@ -161,7 +161,7 @@ public extension View {
         HStack(spacing: 8) {
             NotiStatusBadge("14:30-IG", accent: NotiColor.statusYellow, showsDot: true)
             NotiStatusBadge("KRITIKUS", level: .red)
-            NotiStatusBadge("MÁSOLVA", accent: NotiColor.statusGreen)
+            NotiStatusBadge("COPIED", accent: NotiColor.statusGreen)
         }
 
         VStack(alignment: .leading, spacing: 8) {

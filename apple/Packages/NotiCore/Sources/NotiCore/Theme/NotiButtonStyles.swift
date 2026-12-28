@@ -143,7 +143,7 @@ public struct NotiDestructiveButtonStyle: ButtonStyle {
 
 // MARK: - Square Chip Button Style
 
-/// Sharp square toggle chip for Snooze presets (`KI`, `15P`, `1Ó`, `8Ó`, `HOLNAP 08:00`)
+/// Sharp square toggle chip for Snooze presets (`OFF`, `15M`, `1H`, `8H`, `TOMORROW 08:00`)
 /// and 24 h summary filter counters. Guarantees at least a 44×44 pt hit target.
 public struct NotiChipButtonStyle: ButtonStyle {
     public let isSelected: Bool
@@ -236,29 +236,29 @@ public extension ButtonStyle where Self == NotiChipButtonStyle {
 
 #Preview("Noti Button Styles") {
     VStack(alignment: .leading, spacing: 16) {
-        Button("ÚJ CSATORNA") {}
+        Button("NEW CHANNEL") {}
             .buttonStyle(.notiPrimary())
 
-        Button("LÉTREHOZÁS") {}
+        Button("CREATE") {}
             .buttonStyle(.notiPrimary(chamfer: 0))
 
         HStack(spacing: 8) {
-            Button("LINK MÁSOLÁSA") {}
+            Button("COPY LINK") {}
                 .buttonStyle(.notiOutlined(fullWidth: true))
-            Button("TESZT ÉRTESÍTÉS") {}
+            Button("SEND TEST") {}
                 .buttonStyle(.notiOutlined(borderColor: NotiColor.borderActive, fullWidth: true))
         }
 
         HStack(spacing: 8) {
-            Button("KI") {}
+            Button("OFF") {}
                 .buttonStyle(.notiChip(isSelected: false))
-            Button("15P") {}
+            Button("15M") {}
                 .buttonStyle(.notiChip(isSelected: true))
-            Button("1Ó") {}
+            Button("1H") {}
                 .buttonStyle(.notiChip(isSelected: false))
         }
 
-        Button("CSATORNA TÖRLÉSE") {}
+        Button("DELETE CHANNEL") {}
             .buttonStyle(.notiDestructive())
     }
     .padding(20)

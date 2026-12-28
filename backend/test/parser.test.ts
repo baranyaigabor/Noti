@@ -89,7 +89,7 @@ describe('parseWebhook: plain text', () => {
 
   it('uses the default body for an empty POST', () => {
     const result = parseWebhook(input({ bodyText: '   ' }));
-    expect(result.body).toBe('Webhook esemény érkezett.');
+    expect(result.body).toBe('Webhook event received.');
     expect(result.title).toBe('Prod');
   });
 
@@ -125,7 +125,7 @@ describe('parseWebhook: GET and empty requests', () => {
   it('uses the default body for a bare GET', () => {
     const result = parseWebhook(input({ method: 'GET', contentType: null, bodyText: '' }));
     expect(result.title).toBe('Prod');
-    expect(result.body).toBe('Webhook esemény érkezett.');
+    expect(result.body).toBe('Webhook event received.');
   });
 
   it('lets the query level override a JSON level', () => {

@@ -2,7 +2,7 @@ import { truncateChars, truncateUtf8 } from './text';
 
 export type Level = 'red' | 'yellow' | 'green';
 
-export const DEFAULT_BODY = 'Webhook esemény érkezett.';
+export const DEFAULT_BODY = 'Webhook event received.';
 export const MAX_TITLE_CHARS = 120;
 export const MAX_TEXT_CHARS = 500;
 export const MAX_SUMMARY_CHARS = 240;

@@ -15,7 +15,7 @@ public struct NotiAPIClient: Sendable {
     }
 
     /// Body of the test notification from SPEC 5.4, view 2. Sent byte for byte.
-    private static let testBody = Data(#"{"level":"green","title":"Noti","body":"Teszt értesítés sikeres."}"#.utf8)
+    private static let testBody = Data(#"{"level":"green","title":"Noti","body":"Test notification received."}"#.utf8)
 
     private let baseURL: URL
     private let deviceSecret: String

@@ -22,7 +22,7 @@ Adding extra API is fine. **Phase 3 (macOS, watchOS, sync.ts) is locked: create 
   while the phone is locked.
 - Summary filter: shows channels that have at least one event of that level in the last 24 h
   (matches what the counters count).
-- Localisation: `hu` and `en`, source/fallback language `en`; the system language picks.
+- Language: English only, whatever the system language is (user decision, 2026-12-28).
 - xcodebuild scheme is `Noti-iOS`, app target `Noti-iOS`, extension target `NotificationService`,
   UI test target `NotiUITests`. Product name `Noti`. iPhone only, portrait, dark only, iOS 17+.
 - `aps-environment` and `NotiAPNsEnvironment` come from the build configuration:
@@ -71,8 +71,8 @@ public enum SnoozePreset: String, CaseIterable, Identifiable, Sendable { case of
 public enum SnoozeCalculator {
   public static func until(_ preset: SnoozePreset, from now: Date, calendar: Calendar) -> Date?  // DST safe
   public static func isActive(_ until: Date?, now: Date) -> Bool
-  public static func untilText(_ until: Date, timeZone: TimeZone) -> String        // "14:30-IG" localised
-  public static func remainingText(_ until: Date, now: Date) -> String }           // "45P", "1Ó 05P" localised
+  public static func untilText(_ until: Date, timeZone: TimeZone) -> String        // "UNTIL 14:30"
+  public static func remainingText(_ until: Date, now: Date) -> String }           // "45M", "1H 05M"
 
 public struct AlertSummary: Equatable, Sendable { public var red, yellow, green: Int; public var total: Int }
 public enum SummaryFilter: String, CaseIterable, Sendable { case all, red, yellow, green }

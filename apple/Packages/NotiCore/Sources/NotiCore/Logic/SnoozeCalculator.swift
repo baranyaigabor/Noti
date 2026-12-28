@@ -38,7 +38,7 @@ public enum SnoozeCalculator {
         return L10n.format("snooze.untilFormat", formatter.string(from: until))
     }
 
-    /// Localised time left, rounded up to whole minutes: "45P", or "1Ó 05P" from one hour up.
+    /// Localised time left, rounded up to whole minutes: "45M", or "1H 05M" from one hour up.
     public static func remainingText(_ until: Date, now: Date) -> String {
         let minutes = max(0, Int((until.timeIntervalSince(now) / 60).rounded(.up)))
         let hours = minutes / 60

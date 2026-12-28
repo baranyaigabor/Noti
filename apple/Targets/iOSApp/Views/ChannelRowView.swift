@@ -1,7 +1,7 @@
 import NotiCore
 import SwiftUI
 
-/// Single channel card with custom square swipe actions (`SZUNDI`, `TÖRLÉS`),
+/// Single channel card with custom square swipe actions (`SNOOZE`, `DELETE`),
 /// live snooze badge, and independent 1-tap copy button.
 struct ChannelRowView: View {
     let channel: LocalChannel
