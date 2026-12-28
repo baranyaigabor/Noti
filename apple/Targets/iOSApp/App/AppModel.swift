@@ -210,14 +210,9 @@ final class AppModel {
     }
 
     /// Deletes events whose channel is gone. The summary already ignores them, this stops them piling up.
-    /// `deleteChannel` here only removes events, because no channel row exists for these tokens.
     private func purgeOrphanEvents(_ store: AppGroupStore) async {
         do {
-            let known = Set(try await store.channels().map(\.hookToken))
-            let orphans = Set(try await store.events(since: .distantPast).map(\.hookToken)).subtracting(known)
-            for hookToken in orphans {
-                try await store.deleteChannel(hookToken)
-            }
+            try await store.purgeOrphanEvents()
         } catch {
             report(error)
         }

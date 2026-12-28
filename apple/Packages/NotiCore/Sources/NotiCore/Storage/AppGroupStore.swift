@@ -199,6 +199,11 @@ public actor AppGroupStore {
         )
     }
 
+    /// Deletes events whose channel no longer exists. One statement, so a channel created meanwhile is safe.
+    public func purgeOrphanEvents() throws {
+        try database.run("DELETE FROM events WHERE hook_token NOT IN (SELECT hook_token FROM channels)")
+    }
+
     // MARK: Global snooze
 
     public func globalSnooze() throws -> Date? {

@@ -19,6 +19,19 @@ struct AppGroupStoreTests {
         )
     }
 
+    @Test func purgeOrphanEventsKeepsEventsOfExistingChannels() async throws {
+        let (store, _) = try makeStore()
+        try await store.upsert(try remote("wh_live"))
+        try await store.insert(Fixture.event(hookToken: "wh_live", receivedAt: Date(timeIntervalSince1970: 10)))
+        try await store.insert(Fixture.event(hookToken: "wh_dead", receivedAt: Date(timeIntervalSince1970: 20)))
+
+        try await store.purgeOrphanEvents()
+
+        #expect(try await store.events(for: "wh_live", limit: 10).count == 1)
+        #expect(try await store.events(for: "wh_dead", limit: 10).isEmpty)
+        #expect(try await store.channel("wh_live") != nil)
+    }
+
     // MARK: Schema
 
     @Test func newDatabaseIsAtSchemaVersionOne() async throws {

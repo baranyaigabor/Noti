@@ -157,6 +157,32 @@ final class NotiUITests: XCTestCase {
         tap("create.done")
     }
 
+    /// Dragging a row left reveals its actions and must not count as a tap. A tap then closes it, the next one opens the channel.
+    func testRowSwipeDoesNotNavigate() throws {
+        app.launchArguments = ["-NotiPreviewData", "filled"]
+        app.launch()
+        let row = element("channel.row.GitHub", timeout: 20)
+        XCTAssertTrue(row.exists, "preview data did not load")
+        let closedX = row.frame.minX
+
+        let start = row.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: -170, dy: 0)))
+        XCTAssertTrue(waitUntil(timeout: 3) { row.frame.minX < closedX - 100 }, "row did not stay open after the swipe")
+        XCTAssertFalse(existing("detail.copyUrl").exists, "swipe opened the channel")
+        attachScreenshot("07-row-swiped")
+
+        tap("channel.row.Backup")
+        XCTAssertTrue(waitUntil(timeout: 3) { abs(row.frame.minX - closedX) < 1 }, "row did not close on an outside tap")
+        XCTAssertFalse(existing("detail.copyUrl").exists, "the closing tap opened a channel")
+
+        // A diagonal drag that turns into a scroll must not leave the row shifted.
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: -40, dy: -160)))
+        XCTAssertTrue(waitUntil(timeout: 3) { abs(row.frame.minX - closedX) < 1 }, "row stayed shifted after a diagonal drag")
+
+        tap("channel.row.GitHub")
+        XCTAssertTrue(element("detail.copyUrl").waitForExistence(timeout: 5), "tap no longer opens the channel")
+    }
+
     // MARK: Launch and system alerts
 
     private func launchLive() {
