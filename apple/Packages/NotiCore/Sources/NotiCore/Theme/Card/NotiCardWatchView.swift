@@ -232,8 +232,7 @@ struct NotiCardWatchView: View {
     private var secondaryTitle: String? {
         switch card.template {
         case .metric:
-            if let title = nonEmpty(card.title) { return title }
-            return card.fields.first?.v
+            return nonEmpty(card.title) ?? placeFieldIndex.map { card.fields[$0].v }
         case .status:
             return nonEmpty(card.title) ?? nonEmpty(card.label)
         case .progress:
@@ -255,15 +254,18 @@ struct NotiCardWatchView: View {
         }
     }
 
+    /// The field that says where it happened. Only this one reads well without its key ("home-server", but not "98.1%").
+    private var placeFieldIndex: Int? {
+        let places: Set<String> = ["NODE", "HOST", "SERVER", "DEVICE", "MACHINE", "SERVICE", "MONITOR"]
+        return card.fields.firstIndex { places.contains($0.k.uppercased()) }
+    }
+
     private var visibleFields: [NotiCard.Field] {
         let all = Array(card.fields.prefix(6))
         switch card.template {
         case .metric:
-            // If first field was promoted to the title line (like "home-server"), show next 1 field (e.g. "limit 90%").
-            if nonEmpty(card.title) == nil, all.count > 1 {
-                return Array(all.dropFirst().prefix(1))
-            }
-            return Array(all.prefix(2))
+            guard nonEmpty(card.title) == nil, let place = placeFieldIndex else { return Array(all.prefix(2)) }
+            return Array(all.enumerated().filter { $0.offset != place }.map(\.element).prefix(1))
         case .amount:
             // Avoid duplicating the first field when promoted to secondaryTitle.
             if nonEmpty(card.title) == nil && nonEmpty(card.detail) == nil {
